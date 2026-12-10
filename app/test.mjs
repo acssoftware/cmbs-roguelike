@@ -6191,6 +6191,13 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
     const sec = priceOfPicks([{ source: 'RU - Section (Supply).btt', nation: 'RU', keep: sob(formationTree('RU - Section (Supply).btt').roots[0]), xp: {} }], 'RU', R)[0];
     const g2 = await growCoreForce({ picks: [p0], newPicks: [sec], nation: 'RU', enemy: 'US', mapFile: mapa, workDir: path.join(tmp, 'w2'), out: path.join(tmp, 'grown2.btt'), before: g.units, present: g.units.filter((u) => u.present).map((u) => u.coreId), coreFile: saida, trace });
     if (!g2.added.length || g2.units.find((u) => u.coreId === novo.coreId)?.formation !== novo.formation) maus.push('o enxerto depois do anexo');
+    // O SEGUNDO DO MESMO TIPO NO MESMO PELOTAO (10/12, relato de um jogador: dois LMTV no mesmo pelotao, Apply recusado
+    // com "moved 1 existing core ids"): o primeiro vira "#1" e isso nao e mudar de identidade.
+    try {
+      const g3 = await growCoreForce({ picks: [p0], newPicks: [], nation: 'RU', enemy: 'US', mapFile: mapa, workDir: path.join(tmp, 'w3'), out: path.join(tmp, 'grown3.btt'), before: g.units, present: g.units.filter((u) => u.present).map((u) => u.coreId), coreFile: saida, attachOwned: [anexo], trace });
+      const primeiro = g3.units.find((u) => u.coreId === novo.coreId);
+      if (g3.added.length !== 1 || !/ #1$/.test(primeiro?.name || '') || !/Ural.* #2$/.test(g3.added[0].name)) maus.push(`o segundo Ural: ${JSON.stringify(g3.added.map((u) => u.name))}, primeiro ${primeiro?.name}`);
+    } catch (e) { maus.push('o segundo Ural no mesmo pelotao: ' + e.message); }
     // as recusas
     const recusa = (corpoA, re) => { try { C.attachOwnedOf(estado, corpoA, R); maus.push(`aceitou ${JSON.stringify(corpoA)}`); } catch (e) { if (!re.test(e.message)) maus.push(`recusa errada: ${e.message}`); } };
     recusa([{ pick: 5, key: pel.key, tipo: 'Truck (Ural-4320)' }], /no formation 5/);
@@ -6199,7 +6206,7 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
     try { C.attachOwnedOf(sf, [{ pick: 0, key: pel.key, tipo: 'Truck (Ural-4320)' }], R); maus.push('SF aceitou'); } catch (e) { if (!/special forces/.test(e.message)) maus.push(e.message); }
   } catch (e) { maus.push('excecao: ' + e.message); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-  ok(!maus.length, `(212) anexo numa formacao que ja e dele: o Ural entra como ultimo filho do pelotao, id max+1, nada antigo muda, enxerto depois passa; cotacao e recusas${maus.length ? ' — ' + maus.join('; ') : ''}`);
+  ok(!maus.length, `(212) anexo numa formacao que ja e dele: o Ural entra como ultimo filho do pelotao, id max+1, nada antigo muda, enxerto depois passa, um segundo Ural no mesmo pelotao passa; cotacao e recusas${maus.length ? ' — ' + maus.join('; ') : ''}`);
 }
 
 // 213. A BATALHA SAI SEM DESIGNER NOTES (autor, 01/11: o botao "Designer's Notes" da batalha 6 mostrou a historia de um
@@ -7636,6 +7643,136 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
     } finally { fs.rmSync(tmp, { force: true }); }
   }
   ok(!maus.length, `(256) lancador comprado que o jogo passou para a mao 1: ${real}${maus.length ? ' — ' + maus.slice(0, 4).join('; ') : ''}`);
+}
+
+// 257-260. O TITULO PROPRIO DA FORMACAO (06/12/2026, autor: "editar o titulo de formacoes, afinal essas nao morrem";
+//      FORMATO 134 e 134.3). O nome mora no no da formacao do .btt (bit 0x10 em +7, `u16 len | texto` em +20); o app o
+//      guarda em `state.formationNames` pelo core id e o grava so na copia da batalha (`coreForBattle`), nunca no core.
+{
+  const C = await import('./src/campaign.mjs');
+  const { formationDirectory, buildBattle } = await import('./src/forge.mjs');
+  const { writeFormationNames, readFormationNames, walkBtt, bttNodes } = await import('./src/re.mjs');
+  const { limparNomes } = await import('../tools/re/acrescentar.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cmbs-t257-'));
+  const trace = { event() {}, read() {}, wrote() {}, async step(n, x, f) { return f(); } };
+  const recusa = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+  const slug = 'ZZ-T259';
+  const mapa = mapFile(mapPool(1, [], 0)[0]);
+  const fonte = 'UKR - Company (Brigade Reconnaissance).btt';
+  const chaves = []; const w = (n) => { chaves.push(n.key); n.children.forEach(w); }; formationTree(fonte).roots.forEach(w);
+  const p0 = priceOfPicks([{ source: fonte, nation: 'UKR', keep: chaves, xp: {} }], 'UKR', R)[0];
+  const core = path.join(tmp, 'core.btt');
+  const m257 = [], m258 = [], m259 = [], m261 = [];
+  let visto257 = '', visto258 = '', visto259 = '', visto261 = '';
+  try {
+    await buildCoreForce({ picks: [p0], nation: 'UKR', enemy: 'RU', mapFile: mapa, workDir: tmp, out: core, trace });
+    const forms = formationDirectory(core);
+    const [raiz, pel] = forms; const unid = unitDirectory(core)[0];
+    const quer = { [raiz.coreId]: 'Ghost Company', [pel.coreId]: 'Raven Platoon' };
+    const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    // 257 o escritor: grava, regrava, apaga; nada mais muda; o inverso (limparNomes) devolve o arquivo
+    const nom = path.join(tmp, 'nom.btt'); writeFormationNames(core, nom, quer);
+    if (!igual(readFormationNames(nom), quer)) m257.push(`lidos ${JSON.stringify(readFormationNames(nom))}`);
+    const chk = checkForce(nom); if (!chk.ok) m257.push(`checkForce: ${chk.erros.slice(0, 2).join('; ')}`);
+    const sem = (d) => d.map((u) => [u.key, u.coreId, u.present, u.name, u.formation]);
+    if (!igual(sem(unitDirectory(nom)), sem(unitDirectory(core)))) m257.push('o diretorio das unidades mudou');
+    if (!igual(formationDirectory(nom).map((f) => [f.key, f.coreId]), forms.map((f) => [f.key, f.coreId]))) m257.push('o diretorio das formacoes mudou');
+    const nNos = (f) => bttNodes(walkBtt(openBtt(f).completo)).length;
+    if (nNos(nom) !== nNos(core)) m257.push(`nos ${nNos(core)} -> ${nNos(nom)}`);
+    const ren = path.join(tmp, 'ren.btt'); writeFormationNames(nom, ren, { [raiz.coreId]: 'Ghost', [pel.coreId]: '' });
+    if (!igual(readFormationNames(ren), { [raiz.coreId]: 'Ghost' })) m257.push(`regravado ${JSON.stringify(readFormationNames(ren))}`);
+    const limpo = path.join(tmp, 'limpo.btt'); limparNomes(nom, limpo);
+    if (!fs.readFileSync(limpo).equals(fs.readFileSync(core))) m257.push('limparNomes nao devolveu o core byte a byte');
+    if (!recusa(() => writeFormationNames(core, path.join(tmp, 'x.btt'), { [unid.coreId]: 'Unit Name' }))) m257.push('nome numa unidade passou');
+    if (!recusa(() => writeFormationNames(core, path.join(tmp, 'x.btt'), { [raiz.coreId]: 'Companhia Ação' }))) m257.push('acento passou');
+    if (!recusa(() => writeFormationNames(core, path.join(tmp, 'x.btt'), { [raiz.coreId]: 'x'.repeat(31) }))) m257.push('31 caracteres passaram');
+    visto257 = `${forms.length} formacoes, ${raiz.name} e ${pel.name}, ${fs.statSync(nom).size - fs.statSync(core).size} B a mais`;
+
+    // 258 a batalha montada desse core leva os dois titulos, e o inimigo nenhum
+    const defesa = planDefense({ nation: 'RU', nations: ['RU'], battleNumber: 1, rules: R, seed: 7, profile: 'aberto', effort: 1 });
+    const bat = path.join(tmp, 'b.btt');
+    const log = console.log; console.log = () => {};
+    try { await buildBattle({ coreFile: nom, defense: defesa, mapFile: mapa, duration: 45, nation: 'UKR', enemy: 'RU', out: bat, rules: R, trace }); } finally { console.log = log; }
+    if (!igual(readFormationNames(bat), quer)) m258.push(`na batalha ${JSON.stringify(readFormationNames(bat))}`);
+    const cb = checkForce(bat); if (!cb.ok) m258.push(`checkForce: ${cb.erros.slice(0, 2).join('; ')}`);
+    const nomeados = bttNodes(walkBtt(openBtt(bat).completo)).filter((n) => n.temNome);
+    if (nomeados.length !== 2 || nomeados.some((n) => n.tipo !== 2)) m258.push(`${nomeados.length} nos com nome: ${nomeados.map((n) => `${n.id}/t${n.tipo}`).join(', ')}`);
+    visto258 = `${nomeados.map((n) => n.nome).join(' e ')} no arquivo da batalha`;
+
+    // 259 a campanha: guarda pelo core id, recusa o que nao e formacao, o Reset devolve, a batalha leva, o core fica limpo
+    fs.mkdirSync(C.dirOf(slug), { recursive: true });
+    const coreCamp = path.join(C.dirOf(slug), 'core-force.btt'); fs.copyFileSync(core, coreCamp);
+    fs.writeFileSync(C.stateFile(slug), JSON.stringify({ version: 1, slug, name: slug, stage: 'result', battleNumber: 1, credits: 0, defeatsLeft: 2,
+      units: unitDirectory(core), picks: [p0], coreFile: coreCamp, history: [], seenSaves: [], playedMaps: [], battleSlots: ['A', 'B'],
+      pending: { savePath: 'x', result: { battle: 1, verdict: { won: true } } }, current: { n: 1 } }));
+    C.openShop(slug);
+    if (!recusa(() => C.renameFormation(slug, { key: unid.key, name: 'X' }))) m259.push('chave de unidade passou');
+    if (!recusa(() => C.renameFormation(slug, { key: '9.9.9', name: 'X' }))) m259.push('chave inexistente passou');
+    if (!recusa(() => C.renameFormation(slug, { key: raiz.key, name: 'Ação' }))) m259.push('acento passou');
+    let st = C.renameFormation(slug, { key: raiz.key, name: '  Ghost Company ' });
+    if (!igual(st.formationNames, { [raiz.coreId]: { key: raiz.key, name: 'Ghost Company' } })) m259.push(`gravado ${JSON.stringify(st.formationNames)}`);
+    st = C.resetShop(slug);
+    if (Object.keys(st.formationNames || {}).length) m259.push('o Reset nao desfez o titulo');
+    C.renameFormation(slug, { key: raiz.key, name: 'Ghost Company' });
+    st = C.renameFormation(slug, { key: pel.key, name: 'Raven Platoon' });
+    const daBatalha = C.coreForBattle(st, 2, trace);
+    if (!igual(readFormationNames(daBatalha), quer)) m259.push(`coreForBattle ${JSON.stringify(readFormationNames(daBatalha))}`);
+    if (Object.keys(readFormationNames(coreCamp)).length || !fs.readFileSync(coreCamp).equals(fs.readFileSync(core))) m259.push('o core da campanha ganhou nome');
+    st = C.renameFormation(slug, { key: pel.key, name: '' });
+    if (!igual(Object.keys(st.formationNames), [String(raiz.coreId)])) m259.push(`apagar: ${JSON.stringify(st.formationNames)}`);
+    // 261 antes da batalha 1 (09/12/2026): a forca levantada, a b1 ainda por montar (brief) — o titulo grava e a copia
+    //     da b1 o leva; sem forca, recusa
+    st.stage = 'brief'; st.next = { n: 1, kind: 'campaign' }; st.battleNumber = 0; C.saveState(st);
+    st = C.renameFormation(slug, { key: pel.key, name: 'Raven Platoon' });
+    if (!igual(readFormationNames(C.coreForBattle(st, 1, trace)), quer)) m261.push(`b1: ${JSON.stringify(readFormationNames(C.coreForBattle(st, 1, trace)))}`);
+    const semForca = { ...st, coreFile: null }; C.saveState(semForca);
+    if (!recusa(() => C.renameFormation(slug, { key: raiz.key, name: 'X' }))) m261.push('renomeou sem forca levantada');
+    C.saveState(st);
+    visto261 = 'no brief da b1 a copia leva os dois titulos; sem forca, recusa';
+    st.stage = 'play'; C.saveState(st);
+    if (!recusa(() => C.renameFormation(slug, { key: raiz.key, name: 'Late' }))) m259.push('renomeou com a batalha em jogo');
+    visto259 = `pelo core id ${raiz.coreId}; Reset desfaz; a copia da b2 leva os dois e o core fica igual`;
+  } catch (e) { m257.push(`excecao: ${String(e.message).slice(0, 200)}`); } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    try { fs.rmSync(C.dirOf(slug), { recursive: true, force: true }); } catch { /* sem pasta */ }
+  }
+  ok(!m257.length, `(257) titulo de formacao no .btt: ${visto257}${m257.length ? ' — ' + m257.join('; ') : ''}`);
+  ok(!m258.length, `(258) a batalha montada leva o titulo: ${visto258}${m258.length ? ' — ' + m258.join('; ') : ''}`);
+  ok(!m259.length, `(259) o titulo na campanha: ${visto259}${m259.length ? ' — ' + m259.join('; ') : ''}`);
+
+  // 260 servidor e tela falam a mesma versao, e a rota e a linha do painel existem
+  const srv = fs.readFileSync(path.join(import.meta.dirname, 'server.mjs'), 'utf8');
+  const web = fs.readFileSync(path.join(import.meta.dirname, 'web', 'app.js'), 'utf8');
+  const ext = fs.readFileSync(path.join(import.meta.dirname, '..', 'tools', 're', 'extras.mjs'), 'utf8');
+  const nApi = Number(/const API_LEVEL = (\d+);/.exec(srv)?.[1]), nWeb = Number(/const API_EXPECTED = (\d+);/.exec(web)?.[1]);
+  const m260 = [];
+  if (nApi !== nWeb || nApi < 22) m260.push(`API ${nApi} / pagina ${nWeb}`);
+  if (!/formation-name/.test(srv) || !/formation-name/.test(web) || !/function renameRow/.test(web)) m260.push('rota ou linha do painel faltando');
+  if (/erros\.push\(`id \$\{r\.id\} \$\{r\.nm\}: nome embutido \(bit 0x10\)`\)/.test(ext)) m260.push('a checagem ainda recusa todo nome');
+  ok(!m260.length, `(260) API ${nApi}, rota formation-name e o Rename no painel${m260.length ? ' — ' + m260.join('; ') : ''}`);
+  // 261 a tela da forca so-leitura (antes da b1 e entre o Apply e o Prepare) nomeia: seleciona por clique e mostra o painel
+  const vista = web.slice(web.indexOf('async function renderForceView'), web.indexOf('async function renderForceView') + 4000);
+  if (!web.includes('function renameRowFor(')) m261.push('sem renameRowFor');
+  if (!vista.includes("podeNomear = s.stage === 'brief'") || !vista.includes('renameRowFor(um, s, desenharVista)') || !vista.includes('force: escolhe')) m261.push('renderForceView sem o titulo');
+  ok(!m261.length, `(261) o titulo antes da batalha 1: ${visto261}${m261.length ? ' — ' + m261.join('; ') : ''}`);
+  // 262 o botao rename ao lado do nome (autor, 09/12): na linha da lista e no bloco do grafico, nas duas telas (loja e
+  // so-leitura); grava sem recarregar a campanha (a selecao e as compras nao aplicadas ficam)
+  const m262 = [];
+  const cv = fs.readFileSync(path.join(import.meta.dirname, 'web', 'canvas.js'), 'utf8');
+  const corpoDe = (src, ini) => { const i = src.indexOf(ini); return i < 0 ? '' : src.slice(i, src.indexOf('\n}\n', i)); };
+  const linha = corpoDe(web, 'function linhaDaLista(');
+  const grava = corpoDe(web, 'async function gravarTitulo(');
+  const pode = corpoDe(web, 'function podeTitular(');
+  if (!linha.includes('botaoRenomear(pick, n, lnm, modo.redraw)')) m262.push('a linha da lista sem o botao');
+  if (!linha.includes('input') || !linha.includes('.title-edit')) m262.push('clicar no campo seleciona a linha');
+  if (!corpoDe(web, 'function forceApi(').includes('renameButton:')) m262.push('o grafico da loja sem o botao');
+  if (!vista.includes('renameButton:')) m262.push('o grafico so-leitura sem o botao');
+  if (!cv.includes('force.renameButton(n, texto)') || !cv.includes(".title-edit')")) m262.push('o bloco do canvas sem o botao');
+  if (!grava || /renderCampaign|loadStatus/.test(grava) || !grava.includes('redraw()')) m262.push('gravar recarrega a campanha');
+  for (const k of ["'result', 'brief'", 's.coreFile', 'pick.owned', 'n.isFormation', 'n.forceKey']) if (!pode.includes(k)) m262.push(`podeTitular sem ${k}`);
+  if (!corpoDe(web, 'function editarTitulo(').includes("'Escape'")) m262.push('Esc nao cancela');
+  ok(!m262.length, `(262) o botao rename ao lado do nome: lista, grafico da loja e so-leitura${m262.length ? ' — ' + m262.join('; ') : ''}`);
 }
 
 // 93-100 (o mapa a partir do CSV do CMAutoEditor e a ferramenta de mapas offline) foram com a ferramenta para

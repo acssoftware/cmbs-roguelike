@@ -23,6 +23,7 @@ import {
   readCampaignPercentages, writeCampaignPercentages,
   activateCore, presentUnderMask, contentEnd, openBtt, setUnitAttributesByName, graftFormation, forceTree, readMap, resolveFormation, synthesizeUnit, insertRecord, growRoster as growRosterBytes, dismountSide, readHeadings, writeHeadings, headingTo, centreOf, readDuration, writeExtraTime, writeIntel, writeEW, writeDate, writeDaylight, writeWeather, writeTitle, writeBriefing, writeBriefingImages, writeDesignerNotes, readDesignerNotes, writeHeader, reinforceMen, rearmMen, resupplyMen, insertAmmo, resupplyUnits, vehicleLaunchers, writeLaunchers, stripCargo, writeSmoke, unitBlocks2,
   setUnitExperience, unitAttributes, fixRosterAttributes, numberSlots, orderMenlessLines, repairMenlessLines, presentInReach, resurrectVehicles, vehicleStates,
+  readFormationNames,
 } from './re.mjs';
 
 // Every path handed to `tools/re` must use forward slashes: its `resolver` treats a name without
@@ -211,7 +212,12 @@ export async function growCoreForce({ picks, newPicks, nation, enemy, mapFile, w
 
   const after = unitDirectory(grown);
   const wasById = new Map(before.map((u) => [u.coreId, u]));
-  const moved = after.filter((u) => wasById.has(u.coreId) && (wasById.get(u.coreId).name !== u.name || String(wasById.get(u.coreId).type) !== String(u.type)));
+  // THE " #n" IS NOT PART OF WHO A UNIT IS (10/12/2026, a player's report: a second Truck (LMTV (Armored)) attached to
+  // the platoon that already had one turned the first into "Truck (LMTV (Armored)) #1", and this guard refused the
+  // Apply). `directoryFrom` numbers same-name siblings, so one more of a kind renames the one already there; the
+  // identity is the name without that suffix, plus the type.
+  const semOrdinal = (nome) => String(nome).replace(/ #\d+$/, '');
+  const moved = after.filter((u) => wasById.has(u.coreId) && (semOrdinal(wasById.get(u.coreId).name) !== semOrdinal(u.name) || String(wasById.get(u.coreId).type) !== String(u.type)));
   const lost = before.filter((u) => !after.some((x) => x.coreId === u.coreId));
   const added = after.filter((u) => !wasById.has(u.coreId));
   trace.event('core.grow', {
@@ -332,9 +338,21 @@ function directoryFrom(X, roots) {
     const name = readingOf(bruto, c[node.r.c + 12] === 0x50 || c[node.r.c + 12] === 0x58);
     return same.length > 1 ? `${name} #${same.indexOf(node) + 1}` : name;
   };
+  const formations = [];
   const walk = (node, siblings, trail, key) => {
     const r = node.r;
-    if (r.form) { node.filhos.forEach((f, i) => walk(f, node.filhos, [...trail, label(node, siblings)], `${key}.${i}`)); return; }
+    if (r.form) {
+      // The formation itself, so its own title can be kept by core id (FORMATO 134.3): every record of a core force
+      // carries the core tail, formations included.
+      let coreId = null;
+      try {
+        const i = contentEnd(c, r, X.R[node.i + 1] ? X.R[node.i + 1].c : c.length);
+        if (i.core) coreId = c.readUInt32LE(i.fim);
+      } catch { /* unreadable shape: listed without a core id */ }
+      formations.push({ key, coreId, name: label(node, siblings), formation: trail.join(' / ') });
+      node.filhos.forEach((f, i) => walk(f, node.filhos, [...trail, label(node, siblings)], `${key}.${i}`));
+      return;
+    }
     if (c[r.c + 12] === 0x60) return;                 // same exclusion the roster uses
     let core = null;
     try {
@@ -361,7 +379,7 @@ function directoryFrom(X, roots) {
     });
   };
   roots.forEach((t, i) => walk(t, roots, [], String(i)));
-  return { units: out, roots: roots.length };
+  return { units: out, formations, roots: roots.length };
 }
 
 export function unitDirectory(coreFile) {
@@ -370,6 +388,12 @@ export function unitDirectory(coreFile) {
   const units = d.units.filter((u) => u.coreId !== null).sort((a, b) => a.coreId - b.coreId);
   units.roots = d.roots;
   return units;
+}
+
+// The formations of a core force, with the same keys as the units: { key, coreId, name, formation }.
+export function formationDirectory(coreFile) {
+  const X = openBtt(coreFile);
+  return directoryFrom(X, forceTree(X).topos).formations.filter((f) => f.coreId !== null);
 }
 
 // WHAT HE ACTUALLY FACED. The enemy has no roster — the game only tracks the player's core force —
@@ -606,6 +630,18 @@ export async function buildBattle({ coreFile, defense, mapFile, duration, nation
   trace.wrote('battle.btt', out);
   trace.event('battle.checked', { ok: check.ok && !hidden.length, errors: errors.slice(0, 10) });
   if (errors.length) throw new Error(`the generated battle failed the structural check: ${errors.slice(0, 3).join(' | ')}`);
+
+  // THE FORMATION TITLES MUST ARRIVE (FORMATO 134.3). A titled record is longer than the library's, and the transplant
+  // finds records by pattern; the battle is read back here by its declared structure, an independent reading. Only when
+  // the core has a title at all, so an untitled force pays nothing.
+  const coreX = openBtt(coreFile);
+  if (coreX.R.some((r) => r.form && (coreX.completo[r.c + 7] & 0x10))) {
+    const want = readFormationNames(coreFile);
+    const got = readFormationNames(out);
+    const lost = Object.entries(want).filter(([id, t]) => got[id] !== t).map(([id, t]) => `"${t}" (core ${id})`);
+    trace.event('battle.titles', { count: Object.keys(want).length, ok: !lost.length, ...(lost.length ? { lost } : {}) });
+    if (lost.length) throw new Error(`the battle lost the formation title ${lost.slice(0, 3).join(', ')}`);
+  }
 
   // THE MAP MUST COME OUT OF THE TRANSPLANT UNTOUCHED. On five of the 86 maps the force header is
   // unreadable, the end-of-map marker is found in the wrong place, and the map lands in the output

@@ -126,6 +126,11 @@ where it is while a campaign is in progress, because the campaign records the pa
    vehicle marks and the units taken out of the force, and nothing from an earlier battle. Three
    things to spend credits on:
    - **Replacements**: a man who is down goes back on his feet.
+   - **A formation's own title** (free; the rename button beside the name in the list and on the chart block, or the
+     Modifiers panel; written at once like standing down, the block changed in place without a reload): kept in
+     `state.formationNames` by the formation's core id and written only into each battle's copy of the
+     core (`coreForBattle` → `tools/re/nomes.mjs`), never into `core-force.btt`; `buildBattle` reads it
+     back by structure (FORMATO 134.3). Reset takes it back.
    - **Your force and the library**: one selector, the same one the campaign was raised with,
      list or chart. Your own formations are already in it: units in the field are ticked, locked
      and cost nothing, and the dormant ones carry their price — ticking one switches it on for the

@@ -195,6 +195,13 @@ The campaign screen tells you what to do, in order:
    - **Your force and the library**, in one selector: your own formations are already in it, with
      the units in the field ticked and free, and the dormant ones carrying their price. Below
      them is the whole library — a formation bought there joins the campaign for good.
+   - **Your own name for a formation.** Press **rename** beside the name of one of your formations
+     (a company, a platoon), in the list or on its block in the org chart, type the title and press
+     Enter (Esc lets go, ↺ gives back the game's name); selecting it and using the **Modifiers**
+     panel does the same. From the next battle the game shows it as the
+     formation line of every unit under it, and its HQ team as "<title> HQ". It costs nothing,
+     plain characters only (no accents), up to 30 — the game's panel cuts at about 24. The same
+     works before battle 1: once the force is raised, the force screen has the same rename button.
 6. **Apply.** The app builds the next battle, writes it *into the very save the game just made*,
    and hands you a new save file to load. Back to step 2, except you load that save instead of
    starting the campaign.

@@ -410,7 +410,7 @@ function renderCanvas(pick, onChange, priceOf, { onRemove, hurt, onHeal, lost, o
     // e sem isso o veiculo avulso era a unica coisa no grafico que nao dava para selecionar.
     if (force && force.click) {
       el.addEventListener('click', (ev) => {
-        if (ev.target.closest('.blk-btn, .blk-xp-sel')) return;
+        if (ev.target.closest('.blk-btn, .blk-xp-sel, .title-edit')) return;
         force.click(n, ev.ctrlKey || ev.metaKey || ev.shiftKey);
       });
     }
@@ -429,10 +429,23 @@ function renderCanvas(pick, onChange, priceOf, { onRemove, hurt, onHeal, lost, o
     // What the unit will BE: the equipment chosen for it (the Modifiers panel changes it, the chart
     // says it), or what the library rolled.
     const nome = force && force.nameOf ? force.nameOf(n) : n.name;
-    const full = nome + (n.occurrence > 1 ? ` #${n.occurrence}` : '');
+    const full = nome + (n.occurrence > 1 && !n.catalogName ? ` #${n.occurrence}` : '');   // a title of his own needs no #2
     const title = document.createElement('div');
     title.className = 'blk-name';
     title.textContent = full;
+    // The player's own title (09/12/2026): a rename button beside the name of a formation of his force, when the app
+    // allows it now; the button turns the name into a field in place.
+    if (force && force.renameButton && n.isFormation) {
+      const texto = document.createElement('span');
+      texto.className = 'blk-name-t';
+      texto.textContent = full;
+      const b = force.renameButton(n, texto);
+      if (b) {
+        title.textContent = '';
+        title.classList.add('has-ren');
+        title.append(texto, b);
+      }
+    }
 
     // The parent formation, under the name. In the chart it is the block one level up, but a unit
     // read on its own — panned to, or zoomed out — should still say what it belongs to.
@@ -459,10 +472,12 @@ function renderCanvas(pick, onChange, priceOf, { onRemove, hurt, onHeal, lost, o
     // What the unit IS, after any modifier: the chart says it, the Modifiers panel changes it.
     // With no force behind the chart there is no modifier either, so what the library rolled is
     // the whole answer — and it is the thing worth knowing before buying.
-    const nivel = force ? force.levelOf(n) : (n.isFormation ? null : n.experience || null);
+    // (the read-only force screen passes a force that only selects — no `levelOf` — and reads like the library)
+    const nivel = force && force.levelOf ? force.levelOf(n) : (n.isFormation ? null : n.experience || null);
     if (nivel !== undefined && nivel !== null) bits.push(nivel);
-    else if (force) bits.push('mixed');
+    else if (force && force.levelOf) bits.push('mixed');
     if (nome !== n.name) bits.push(`was ${n.name}`);
+    if (n.isFormation && n.catalogName) bits.push(n.catalogName);   // the player's own title is the name above
     if (kids) bits.push(`${kids} branch${kids > 1 ? 'es' : ''}`);
     if (n.isFormation) bits.push(`${units} units`);
     if (n.offMap || n.offMapUnits) bits.push('off-map');

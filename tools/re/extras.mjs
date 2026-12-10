@@ -217,7 +217,7 @@ export function inserirRegistro(alvo, carga, destino, saida, { custo = 51, posic
 }
 
 // VERIFICACAO obrigatoria antes de todo LOAD: arvore fecha, ids unicos, contadores = filhos diretos,
-// sem nome embutido, posicao legivel nos ativos, enchimento pela regra em toda juncao, N e A.
+// nome embutido so como titulo de formacao, posicao legivel nos ativos, enchimento pela regra em toda juncao, N e A.
 export function verificarForca(caminho) {
   const X = abrirCompleto(caminho); const c = X.completo, R = X.R; const A = arvore(X); const erros = [], avisos = [];
   // O CABECALHO TEM DE ESTAR ONDE SE PENSA (E70): largura fixa, terminando no id do primeiro
@@ -237,7 +237,13 @@ export function verificarForca(caminho) {
   A.topos.forEach(andar);
   const primVerm = A.vermelho.length ? R[A.vermelho[0].i] : null;
   R.forEach((r, k) => {
-    if (c[r.c + 7] & 0x10) erros.push(`id ${r.id} ${r.nm}: nome embutido (bit 0x10)`);
+    // O TITULO DA FORMACAO (134.3, 06/12/2026) passa: e o que o app grava (nomes.mjs) e o jogo mostra. Nome em
+    // unidade continua erro — o app nunca o escreve — e nome ilegivel tambem.
+    if (c[r.c + 7] & 0x10) {
+      const L = c.readUInt16LE(r.c + 20), s = c.toString('latin1', r.c + 22, r.c + 22 + L);
+      if (!r.form) erros.push(`id ${r.id} ${r.nm}: nome embutido numa unidade (bit 0x10)`);
+      else if (!(L >= 1 && L <= 40 && /^[\x20-\x7e]+$/.test(s))) erros.push(`id ${r.id} ${r.nm}: titulo de formacao ilegivel (bit 0x10, ${L} B)`);
+    }
     if (!r.nm) avisos.push(`id ${r.id}: tipo (${hx(r.val)},${hx(r.tab)}) fora do catalogo`);
     const prox = R[k + 1]; if (!prox) return;
     if (r.form) return;                                                  // formacao -> primeiro filho: os 3 zeros sao o contador

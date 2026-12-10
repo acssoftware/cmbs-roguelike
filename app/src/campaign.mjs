@@ -19,8 +19,8 @@ import { readingOf, formationTree, prunePlan, priceUnits, priceUnit, roleOf, map
 import { planDefense, tierOf, durationFor, rng, budgetFor, tierBudgets } from './defense.mjs';
 import { generatePath, publicPath, publicView, revealCost, START_ID, campaignCalendar, hashSeed, weatherFor, weatherWeights } from './path.mjs';
 import { planMeetForce, meetBuildInputs } from './meet.mjs';
-import { rebuildVehicles, resetLaunchers, resetSmoke, stripVehicleGear, buildCoreForce, buildBattle, buildCampaign, injectBattle, replaceMen, restoreWeapons, resupply, grantAmmo, resupplyVehicles, unitDirectory, enemyDirectory, activateUnits, growCoreForce, growSaveRoster, applyAttributes, syncRosterAttributes } from './forge.mjs';
-import { writeHeader, EXPERIENCE_LEVELS } from './re.mjs';
+import { rebuildVehicles, resetLaunchers, resetSmoke, stripVehicleGear, buildCoreForce, buildBattle, buildCampaign, injectBattle, replaceMen, restoreWeapons, resupply, grantAmmo, resupplyVehicles, unitDirectory, formationDirectory, enemyDirectory, activateUnits, growCoreForce, growSaveRoster, applyAttributes, syncRosterAttributes } from './forge.mjs';
+import { writeHeader, EXPERIENCE_LEVELS, writeFormationNames, FORMATION_TITLE } from './re.mjs';
 import { readKills, readPersonnel } from './personnel.mjs';
 import { unitLedger, honourableMentions, leadersOf } from './honours.mjs';
 import { findCampaignSaves, saveFacts, sha1, LIVE_BATTLE_BYTES, readTransition, casualtyList, lightlyWounded, toeWeapons, lostWeapons, offIssueWeapons, fullLoads, poolLoads, missingLoads, missingGrenades, resetPlan, AAR_ZERO } from './transition.mjs';
@@ -2761,20 +2761,65 @@ export function fieldedIds(state) {
 
 // The force this battle fights with: the original core plus everything bought since. Rebuilt from
 // the original every time, so the same purchases always produce the same file.
-function coreForBattle(state, n, trace) {
+export function coreForBattle(state, n, trace) {
   const { on: entram, off: saem } = battlePresence(state);
-  if (!entram.length && !saem.length) return state.coreFile;
   const out = path.join(dirOf(state.slug), 'work', `core-B${String(n).padStart(2, '0')}.btt`);
+  const titled = withTitles(state, n, trace);
+  if (!entram.length && !saem.length) return titled(state.coreFile, out);
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  if (!saem.length) { activateUnits({ coreFile: state.coreFile, out, ids: entram, trace }); return out; }
+  // the titles go on last, onto the presence file (a step of its own, so the presence file is never the one rewritten)
+  const presenca = path.join(dirOf(state.slug), 'work', `core-B${String(n).padStart(2, '0')}-presence.btt`);
+  const fim = Object.keys(titlesOf(state)).length ? presenca : out;
+  if (!saem.length) { activateUnits({ coreFile: state.coreFile, out: fim, ids: entram, trace }); return titled(fim, out); }
   // O QUE SAI DA FORCA sai por ultimo, para que dar baixa em algo comprado hoje seja a palavra
   // final. A unidade nao some do arquivo — some do CAMPO: continua com linha no roster, que e o que
   // o jogo exige (112.1), e volta ligando a presenca de novo.
   const meio = path.join(dirOf(state.slug), 'work', `core-B${String(n).padStart(2, '0')}-entra.btt`);
   if (entram.length) activateUnits({ coreFile: state.coreFile, out: meio, ids: entram, trace });
   else fs.copyFileSync(state.coreFile, meio);
-  activateUnits({ coreFile: meio, out, ids: saem, present: false, trace });
+  activateUnits({ coreFile: meio, out: fim, ids: saem, present: false, trace });
+  return titled(fim, out);
+}
+
+// THE FORMATION TITLES (FORMATO 134.3, 06/12/2026). The player's own name for a formation ("Ghost Company") lives in
+// `state.formationNames` by core id and is written into each battle's copy of the core, never into `state.coreFile`:
+// the game reads it from the battle, not from the save's roster, and the tools that edit the core (equipment swaps,
+// grafts) refuse a record with a name. { coreId: title } of the titles that are set.
+function titlesOf(state) {
+  const out = {};
+  for (const [id, x] of Object.entries(state.formationNames || {})) if (x?.name) out[id] = x.name;
   return out;
+}
+// (file, out) -> the file the battle is built from: `file` itself when no formation has a title, else `out` with them.
+function withTitles(state, n, trace) {
+  return (file, out) => {
+    const titles = titlesOf(state);
+    if (!Object.keys(titles).length) return file;
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    const r = writeFormationNames(file, out, titles);
+    trace?.event?.('force.titles', { battle: n, written: r.escritos.map((x) => ({ coreId: x.coreId, title: x.nome })) });
+    return out;
+  };
+}
+
+// GIVE A FORMATION ITS OWN TITLE — or take it away with an empty one. Written to the state at once (like standing a
+// unit down): nothing is bought, and the next battle the app builds carries it. `key` is the formation's place in the
+// force tree, the same key the units have; the title is kept by the formation's core id.
+export function renameFormation(slug, { key, name } = {}) {
+  const state = loadState(slug);
+  if (state.stage !== 'result' && state.stage !== 'brief') throw new Error('formations are renamed between battles, in the Quartermaster');
+  if (!state.coreFile || !fs.existsSync(state.coreFile)) throw new Error('there is no force yet: raise it first');
+  const title = String(name ?? '').trim();
+  if (title && !FORMATION_TITLE.test(title)) throw new Error('a formation title is 1 to 30 plain characters (letters, digits, spaces and punctuation, no accents)');
+  const f = formationDirectory(state.coreFile).find((x) => x.key === String(key));
+  if (!f) throw new Error(`there is no formation at ${key} in this force`);
+  const names = { ...(state.formationNames || {}) };
+  const before = names[f.coreId]?.name || null;
+  if (title) names[f.coreId] = { key: f.key, name: title }; else delete names[f.coreId];
+  state.formationNames = names;
+  saveState(state);
+  traceOf(slug, { battle: state.current?.n }).event('force.rename', { coreId: f.coreId, formation: f.name, from: before, to: title || null });
+  return state;
 }
 
 // TIRAR UMA FORMACAO DE CAMPO — e por ela de volta.
@@ -2825,6 +2870,8 @@ const retratoDaLoja = (state) => ({
   // A presenca e guardada como ela esta, e nao deduzida de `standDown` na volta: uma unidade
   // dormente no arsenal tambem tem `present: false` e nao pode ser acordada por um Reset.
   present: (state.units || []).filter((u) => u.present).map((u) => u.coreId),
+  // the formation titles are written at once too (06/12/2026), so Reset takes them back as well
+  formationNames: JSON.parse(JSON.stringify(state.formationNames || {})),
   at: new Date().toISOString(),
 });
 
@@ -2860,6 +2907,8 @@ export function resetShop(slug) {
   state.standDown = [...snap.standDown];
   const emCampo = new Set(snap.present || []);
   for (const u of state.units || []) u.present = emCampo.has(u.coreId);
+  // a snapshot taken before the titles existed has none to give back: the titles of now stay
+  if (snap.formationNames) state.formationNames = JSON.parse(JSON.stringify(snap.formationNames));
   saveState(state);
 
   // O gabarito de engenharia reversa nao pode ficar com uma marca que o jogador retirou: a linha

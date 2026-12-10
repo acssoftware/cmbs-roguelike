@@ -78,7 +78,7 @@ function aoTopo() { window.scrollTo({ top: 0, behavior: 'auto' }); }
 // Must match API_LEVEL in server.mjs. The page comes off disk on every reload; the server does
 // not, so reloading the page fixes nothing when the two have drifted apart — only restarting the
 // process does, and that is what the banner says.
-const API_EXPECTED = 21;
+const API_EXPECTED = 22;
 // Two ways the running server can be out of date, and only one of them used to be caught.
 //   1. it is older than THIS PAGE — the API handshake, below;
 //   2. it is older than the FILES ON DISK — node loads a module once, so a fix written while the
@@ -876,6 +876,7 @@ function forceApi(pick) {
     levelOf: (n) => xpOf(pick, n),
     nameOf: (n) => nameOf(pick, n),
     panel: renderModifiers,
+    renameButton: (n, alvoNome) => botaoRenomear(pick, n, alvoNome, renderPicks, 'blk-btn ren'),
     has: (n) => SEL.has(selId(pick, n)),
     select: (nodes, additive) => selSet(pick, nodes, additive),
     // Um clique no bloco: sozinho ele troca a selecao, com ctrl/shift ele soma. Clicar num bloco
@@ -1024,6 +1025,89 @@ function standDownRow() {
   return row;
 }
 
+// THE FORMATION'S OWN TITLE (06/12/2026, autor: "editar o titulo de formacoes, afinal essas nao morrem"). One
+// formation of the force singled out; written at once, like standing down — nothing is bought. The game shows it as the
+// formation line of every unit under it, and its HQ team as "<title> HQ" (FORMATO 134).
+const TITLE_RE = /^[\x21-\x7e](?:[\x20-\x7e]{0,28}[\x21-\x7e])?$/;   // the server's FORMATION_TITLE
+function renameRow() {
+  const alvo = selectedFormation();
+  return alvo ? renameRowFor(alvo, CAMPAIGN, renderPicks) : el('span');
+}
+const TITLE_RULE = '1 to 30 plain characters: letters, digits, spaces and punctuation, no accents.';
+// Can this block take a title now? A formation of the player's force, between battles, before the next one is built.
+function podeTitular(pick, n, s = CAMPAIGN) {
+  return !!(s && s.coreFile && pick.owned && n.isFormation && n.forceKey && ['result', 'brief'].includes(s.stage));
+}
+// Writes the title (empty = back to the library's name) and changes the block in place, then `redraw`: no reload, so the
+// selection and the Quartermaster's unapplied purchases stay. Returns the refusal, if any.
+async function gravarTitulo(pick, node, nome, redraw, s = CAMPAIGN) {
+  const t = String(nome || '').trim();
+  const catalogo = node.catalogName || node.name;
+  if (t && !TITLE_RE.test(t)) return TITLE_RULE;
+  if (t === (node.catalogName ? node.name : '') || (!node.catalogName && t === catalogo)) { redraw(); return null; }
+  try {
+    const st = await api('POST', `/api/campaigns/${encodeURIComponent(s.slug)}/formation-name`, { key: node.forceKey, name: t });
+    s.formationNames = st.formationNames || {};
+    if (CAMPAIGN && CAMPAIGN !== s && CAMPAIGN.slug === s.slug) CAMPAIGN.formationNames = s.formationNames;
+    if (t) { node.catalogName = catalogo; node.name = t; } else { node.name = catalogo; delete node.catalogName; }
+    redraw();
+    return null;
+  } catch (e) { if (!e.handled) return e.message; return null; }
+}
+// THE RENAME BUTTON BESIDE THE NAME (09/12/2026, autor: "um botao rename ao lado do titulo que abre ele de forma
+// editavel"): in the list row and on the chart's block. A click turns the name into a field: Enter or ✓ writes it, Esc or
+// ✕ lets go, ↺ gives back the library's name. `alvo` is the element holding the name; `cls` the button's class.
+function botaoRenomear(pick, n, alvo, redraw, cls = 'linky lren') {
+  if (!podeTitular(pick, n)) return null;
+  const botao = el('button', { class: cls, title: 'Give this formation your own title (shown in the game from the next battle)' }, 'rename');
+  botao.addEventListener('click', (ev) => { ev.stopPropagation(); editarTitulo(pick, n, alvo, botao, redraw); });
+  return botao;
+}
+function editarTitulo(pick, n, alvo, botao, redraw) {
+  const catalogo = n.catalogName || n.name;
+  const antes = [...alvo.childNodes];
+  const input = el('input', { class: 'title-inline', type: 'text', maxlength: '30', value: n.name, placeholder: catalogo, spellcheck: 'false', title: TITLE_RULE });
+  const sair = () => { alvo.replaceChildren(...antes); botao.hidden = false; };
+  const gravar = async (nome) => {
+    const erro = await gravarTitulo(pick, n, nome, redraw);
+    if (erro) { input.setCustomValidity(erro); input.reportValidity(); input.focus(); }
+  };
+  const mini = (txt, title, fn) => el('button', { class: 'title-btn', title, onclick: (ev) => { ev.stopPropagation(); fn(); } }, txt);
+  input.addEventListener('input', () => input.setCustomValidity(''));
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); gravar(input.value); } else if (e.key === 'Escape') { e.preventDefault(); sair(); }
+  });
+  for (const t of ['click', 'mousedown', 'dblclick']) input.addEventListener(t, (e) => e.stopPropagation());
+  botao.hidden = true;
+  alvo.replaceChildren(el('span', { class: 'title-edit' }, input,
+    mini('✓', 'Write the title', () => gravar(input.value)),
+    mini('✕', 'Leave it as it was', sair),
+    n.catalogName ? mini('↺', `Back to ${catalogo}`, () => gravar('')) : null));
+  input.focus();
+  input.select();
+}
+// The same control for a formation chosen anywhere: the Quartermaster's Modifiers panel, or the read-only force screen
+// before battle 1 (09/12/2026, autor: "voce deu a opcao de renomear no quartermaster inicial de campanha tambem?").
+function renameRowFor({ pick, node }, s, redraw) {
+  if (!podeTitular(pick, node, s)) return el('span');
+  const atual = node.catalogName ? node.name : '';
+  const catalogo = node.catalogName || node.name;
+  const input = el('input', { class: 'mods-title', type: 'text', maxlength: '30', value: atual, placeholder: catalogo, spellcheck: 'false' });
+  const aviso = el('span', { class: 'hint' });
+  const gravar = async (nome) => {
+    const erro = await gravarTitulo(pick, node, nome, redraw, s);
+    if (erro) aviso.textContent = erro;
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') gravar(input.value); });
+  const row = el('div', { class: 'mods-row title' });
+  row.append(el('span', {}, 'Title'), input,
+    el('button', { class: 'linky', onclick: () => gravar(input.value) }, 'Rename'),
+    atual ? el('button', { class: 'linky', onclick: () => gravar('') }, `Back to ${catalogo}`) : null);
+  const box = el('div', {}, row, el('p', { class: 'hint' }, 'Your own name for this formation, in the game from the next battle: the formation line of every unit under it, and its HQ as "… HQ". The game\'s panel cuts long titles at about 24 characters.'), aviso);
+  return box;
+}
+
 // VENDER (28/09). Regra do autor: "Se a unidade/formacao ja lutou uma batalha, sem reembolso." E
 // rascunho, como toda compra do quartel-mestre: marca aqui, o rodape mostra o credito, e so o Apply
 // grava. Mesmos alvos da linha de cima — as unidades selecionadas, ou a formacao escolhida inteira —
@@ -1119,6 +1203,7 @@ function renderModifiers({ footer = false } = {}) {
   // when the selection is a single heading and there is nothing to modify.
   const attach = attachRow(alvos);
   const standDown = standDownRow();
+  const rename = renameRow();
   const sell = sellRow();
   const detach = detachRow(alvos);
   // AS LINHAS DE EQUIPAMENTO NAO ESPERAM A UNIDADE SER TOMADA (autor, 29/10: "nao vejo a opcao de mudar o tipo de tanque e
@@ -1128,6 +1213,7 @@ function renderModifiers({ footer = false } = {}) {
   const equip = equipmentRows();
   if (!alvos.length) {
     for (const row of equip) box.append(row);
+    box.append(rename);
     box.append(attach);
     box.append(standDown);
     box.append(sell);
@@ -1156,6 +1242,7 @@ function renderModifiers({ footer = false } = {}) {
     levels.map((L) => el('option', { value: L, ...(L === atual ? { selected: 'selected' } : {}) }, L)));
 
   box.append(el('label', { class: 'mods-row' }, el('span', {}, 'Experience'), sel));
+  box.append(rename);
   for (const row of equip) box.append(row);
   box.append(attach);
   box.append(standDown);
@@ -1918,7 +2005,8 @@ function linhaDaLista(pick, n, fundo, idx, modo, parts, linhas) {
   const toggle = temFilhos
     ? el('button', { class: 'ltog', title: aberto ? 'Fold' : 'Open', onclick: (ev) => { ev.stopPropagation(); aberto ? pick.open.delete(n.key) : pick.open.add(n.key); modo.redraw(); } }, aberto ? '▾' : '▸')
     : el('span', { class: 'ltog none' });
-  const nome = el('td', { class: 'lname', style: `padding-left:${6 + fundo * 18}px` }, toggle, el('span', { class: 'lnm' }, modo.name(pick, n)), ...chips);
+  const lnm = el('span', { class: 'lnm' }, modo.name(pick, n));
+  const nome = el('td', { class: 'lname', style: `padding-left:${6 + fundo * 18}px` }, toggle, lnm, botaoRenomear(pick, n, lnm, modo.redraw), ...chips);
   const unidades = el('td', { class: 'lunits' }, n.isFormation ? `${tomadas} / ${folhas.length}` : `${ativa ? 1 : 0} / 1`);
   const custo = custoDaLinha(pick, n, modo, folhas);
   const acoes = el('td', { class: 'lacts' });
@@ -1940,7 +2028,7 @@ function linhaDaLista(pick, n, fundo, idx, modo, parts, linhas) {
   }
   const tr = el('tr', { class: cls.join(' ') }, nome, unidades, custo, acoes);
   tr.addEventListener('click', (ev) => {
-    if (ev.target.closest('button, select, a, .man-menu')) return;
+    if (ev.target.closest('button, select, a, input, .man-menu, .title-edit')) return;
     const aditivo = ev.ctrlKey || ev.metaKey;
     if (ev.shiftKey && LIST_ANCHOR) {
       const i = linhas.findIndex((x) => x.pick === LIST_ANCHOR.pick && x.node.key === LIST_ANCHOR.key);
@@ -3456,24 +3544,50 @@ async function renderForceView(s, body) {
       el('div', {}, el('b', {}, s.coreUnits ?? '?'), el('span', {}, 'core units')),
       el('div', {}, el('b', {}, s.credits), el('span', {}, 'credits')),
       el('div', {}, el('b', {}, s.ops || 0), el('span', {}, 'operational points'))),
-    el('p', { class: 'hint' }, s.stage === 'over' ? 'The campaign is over.' : s.stage === 'choose' ? 'Choose battle 1 on the battle path; your force is raised here after that.' : s.stage === 'brief' && s.next?.n === 1 ? 'Your force for battle 1. Replacements and purchases open here after your first battle; to change this force, undo back to the battle path.' : s.stage === 'brief' ? 'Applied. Next: Intel, where the battle is prepared.' : 'Replacements, purchases and training open here when the result of this battle is read.'));
+    el('p', { class: 'hint' }, s.stage === 'over' ? 'The campaign is over.' : s.stage === 'choose' ? 'Choose battle 1 on the battle path; your force is raised here after that.' : s.stage === 'brief' && s.next?.n === 1 ? 'Your force for battle 1. Replacements and purchases open here after your first battle; to change this force, undo back to the battle path. Press rename beside a formation to give it your own title.' : s.stage === 'brief' ? 'Applied. Next: Intel, where the battle is prepared. Press rename beside a formation to give it your own title.' : 'Replacements, purchases and training open here when the result of this battle is read.'));
   renderCampaignAbilities(s, body);
   const alvo = el('div', {}, el('p', { class: 'hint' }, 'Reading the force…'));
   body.append(alvo);
   let picks;
   try { picks = await ownedPicksOf(s); } catch (e) { alvo.replaceChildren(el('div', { class: 'banner bad' }, e.message)); return; }
   // o switch Org Chart | List tambem aqui (25/10): a lista so leitura abre o painel da unidade
+  // Between battles, before the next one is built (stage brief, b1 included), a formation can take its own title here:
+  // the rename button beside its name (list row or chart block), or a click that selects it and the title panel under
+  // the view (09/12/2026).
+  const podeNomear = s.stage === 'brief' && !!s.coreFile;
   RO_SEL = new Set();
+  const painel = el('div', { class: 'card title-card' });
+  const desenharPainel = () => {
+    if (!podeNomear) return;
+    const achados = [];
+    for (const pick of picks) {
+      const anda = (n) => { if (RO_SEL.has(selId(pick, n))) achados.push({ pick, node: n }); (n.children || []).forEach(anda); };
+      pick.tree.roots.forEach(anda);
+    }
+    const um = achados.length === 1 && achados[0].node.isFormation ? achados[0] : null;
+    painel.replaceChildren(
+      el('h4', {}, um ? um.node.name : 'Your own titles'),
+      um ? renameRowFor(um, s, desenharVista) : el('p', { class: 'hint' }, 'Press rename beside a formation (a company, a platoon), or click it, to give it your own title. The game shows it from the next battle as the formation line of every unit under it; units keep the game\'s names.'));
+  };
   const desenharVista = () => {
     alvo.replaceChildren(viewSwitch(desenharVista));
-    if (forceViewPref() === 'list') { renderForceList(alvo, modoLeitura(picks, desenharVista)); return; }
-    for (const pick of picks) {
-      pick.view = pick.view || { x: 0, y: 0, z: 0.8 };
-      const card = el('div', { class: 'card force-card' }, el('h4', {}, pick.formation.name, pick.copy ? ` #${pick.copy}` : ''));
-      const desenhar = () => card.replaceChildren(card.firstChild, renderCanvas(pick, desenhar, (n) => n.price || 0, { readOnly: true }));
-      desenhar();
-      alvo.append(card);
+    if (forceViewPref() === 'list') { renderForceList(alvo, modoLeitura(picks, desenharVista)); }
+    else {
+      for (const pick of picks) {
+        pick.view = pick.view || { x: 0, y: 0, z: 0.8 };
+        const card = el('div', { class: 'card force-card' }, el('h4', {}, pick.formation.name, pick.copy ? ` #${pick.copy}` : ''));
+        // a force that only selects (no levelOf, nameOf or take buttons): one block at a time, a second click lets go
+        const escolhe = podeNomear ? {
+          has: (n) => RO_SEL.has(selId(pick, n)),
+          click: (n) => { const id = selId(pick, n); RO_SEL = RO_SEL.size === 1 && RO_SEL.has(id) ? new Set() : new Set([id]); desenharVista(); },
+          renameButton: (n, alvoNome) => botaoRenomear(pick, n, alvoNome, desenharVista, 'blk-btn ren'),
+        } : undefined;
+        const desenhar = () => card.replaceChildren(card.firstChild, renderCanvas(pick, desenhar, (n) => n.price || 0, { readOnly: true, force: escolhe }));
+        desenhar();
+        alvo.append(card);
+      }
     }
+    if (podeNomear) { desenharPainel(); alvo.append(painel); }
   };
   desenharVista();
 }
@@ -4956,6 +5070,17 @@ async function ownedPicksOf(s) {
       if (n.owned) keep.add(n.key);
     };
     tree.roots.forEach(mark);
+    // THE FORMATION'S OWN TITLE (06/12/2026, FORMATO 134.3): the block shows the player's name, and keeps the library's
+    // as `catalogName` for the chart's meta line and the rename field's placeholder.
+    const titles = new Map(Object.values(s.formationNames || {}).map((x) => [x.key, x.name]));
+    const titulo = (n) => {
+      if (!n.isFormation) return;
+      n.forceKey = String(i) + (n.key.includes('.') ? n.key.slice(n.key.indexOf('.')) : '');
+      const t = titles.get(n.forceKey);
+      if (t) { n.catalogName = n.name; n.name = t; }
+      (n.children || []).forEach(titulo);
+    };
+    tree.roots.forEach(titulo);
     // OS AVULSOS QUE ELE JA TEM (25/11, relato de um jogador): a arvore vem da fonte da biblioteca, e o veiculo anexado
     // (na criacao ou depois, `attachOwned`) nao existe nela — e um filho a mais da formacao, chave max + 1. Sem isto ele
     // sumia da lista depois do Raise, embora estivesse no estado e na batalha. Pendurado sob a formacao dele, como o

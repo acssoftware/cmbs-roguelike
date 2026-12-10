@@ -92,6 +92,8 @@ const enxerto = await import('../../tools/re/enxerto.mjs');
 const abates = await import('../../tools/re/abates.mjs');
 const ressurreicao = await import('../../tools/re/ressurreicao.mjs');
 const fabrica = await import('../../tools/re/fabrica.mjs');
+const nomes = await import('../../tools/re/nomes.mjs');
+const estrutura = await import('../../tools/re/estrutura.mjs');
 
 export const generateBattle = gerarBatalha.gerar;            // (spec, out) -> writes a .btt
 export const NATION_CODE = gerarBatalha.NACAO;               // { US: 1, RU: 2, UKR: 3 }
@@ -134,6 +136,12 @@ export const activateCore = core.ativarCore;                 // buying = switchi
 export const presentUnderMask = core.presentesSobMascara;    // units switched on under a masked formation: the game hides them (112.14)
 export const pruneFormation = podar.podar;                   // what the editor's Delete on a sub-formation does, by code
 export const contentEnd = core.fimDoConteudo;                // where a record's content ends
+// A formation's own title (FORMATO 134.3, 06/12/2026): written into every battle's copy of the core, never the core itself
+export const writeFormationNames = nomes.escreverNomes;      // (in, out, { coreId: title | '' })
+export const readFormationNames = nomes.lerNomes;            // { coreId: title }, read by structure
+export const FORMATION_TITLE = nomes.TITULO;                 // printable ASCII, 1..30, no space at the ends
+export const walkBtt = estrutura.percorrer;                  // the whole .btt walked by its declared counts (134)
+export const bttNodes = estrutura.nos;
 export const coreUnits = rosterCam.unidadesDoCore;           // core ids of a core force
 export const pieceOfPair = pecas.pecaDoPar;                   // (val, tab, category) -> the off-map piece a vehicle's pair hides (25/11)
 export const writeCampaign = rosterCam.escreverCampanha;     // the whole .cam

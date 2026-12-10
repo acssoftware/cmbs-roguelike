@@ -16,7 +16,8 @@ export const TABELAS_DO_APP = ['tipos_roster.json', 'tipos_confirmados.json', 'm
 // 1.0.4 (15/11, autor): o Force ratio sem os creditos do inimigo (a proporcao so)
 // 1.0.5 (25/11, autor): o avulso so no exercito da formacao, e a lista da forca desenha o avulso ja comprado
 // 1.0.6 (26/11, autor): marcador do fim do mapa, mapa recusado fora do sorteio, pecas fora do mapa com par de veiculo, Javelin trocado pelo missil
-export const APP_VERSION = '1.0.6';
+// 1.0.7 (10/12, autor): segundo veiculo igual anexado ao mesmo pelotao nao trava o Apply; titulo proprio das formacoes
+export const APP_VERSION = '1.0.7';
 
 // O Node minimo: o codigo usa import.meta.dirname (20.11); o Node 18 trava na partida.
 export const NODE_MINIMO = [20, 11];

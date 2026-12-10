@@ -273,6 +273,9 @@ h3 .purse b { color: var(--accent); font-size: 13px; }
 .mods-sel { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line);
   border-radius: 2px; font: inherit; font-size: 13px; padding: 3px 4px; min-width: 108px; }
 .mods-sel:hover { border-color: var(--accent); }
+/* The formation's own title: a short field in the row, the buttons after it. */
+.mods-row.title input.mods-title { flex: 1; min-width: 0; max-width: 240px; padding: 3px 6px; font-size: 13px; border-radius: 2px; }
+.mods-row.title .linky { white-space: nowrap; }
 .mods-delta { color: var(--dim); font-weight: 600; }
 .mods-delta.up { color: var(--accent); }
 .mods-delta.down { color: var(--good); }
@@ -714,6 +717,10 @@ button.choice.custom:not(.on) { opacity: .55; }
 .path-detail p { margin: 4px 0; }
 .path-actions { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; }
 .force-card { margin: 12px 0; }
+/* The title panel under the read-only force (09/12/2026): the formation clicked above, named here. */
+.title-card { margin: 12px 0; }
+.title-card h4 { margin: 0 0 6px; }
+.title-card .mods-row.title { justify-content: flex-start; }
 @media (max-width: 900px) { .posters { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; } }
 .intel-list { max-width: 760px; }
 .intel-list .item { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 10px 14px; }
@@ -814,3 +821,15 @@ h3.ability-group { margin-top: 22px; padding-top: 10px; border-top: 1px solid va
 .sys-item .file { overflow-wrap: anywhere; }
 /* 07/11 (autor): a coluna do montante no que a batalha paga — a conta, abaixo da frase do que e */
 .grid.income td.income-amount { color: var(--dim); font-size: 12.5px; }
+/* The rename button beside a formation's name and the field it opens in place (09/12/2026). */
+.force-list .lren { margin-left: 8px; font-size: 11px; padding: 0 4px; opacity: .75; }
+.force-list .lren:hover { opacity: 1; }
+.blk-name.has-ren { display: flex; align-items: center; gap: 6px; }
+.blk-name-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blk-name .blk-btn.ren { flex: none; border: 1px solid #4b553c; border-radius: 2px; padding: 0 5px; font-size: 10.5px; font-weight: 500; line-height: 1.5; }
+.title-edit { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-width: 0; vertical-align: middle; }
+.title-edit input.title-inline { width: 220px; min-width: 0; flex: 1; padding: 1px 5px; font-size: 12.5px; border-radius: 2px; }
+.blk-name-t .title-edit { display: flex; width: 100%; }
+.blk-name-t .title-edit input.title-inline { width: auto; }
+.title-btn { flex: none; background: #2b3322; border: 1px solid #4b553c; color: #dde2d2; border-radius: 2px; padding: 0 5px; font-size: 12px; line-height: 1.5; cursor: pointer; }
+.title-btn:hover { color: var(--accent); background: #3d4830; }
