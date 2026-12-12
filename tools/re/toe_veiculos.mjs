@@ -467,9 +467,17 @@ export function lerRabo(exp, u, forma = null, incluirVazio = false) {
 // A de fora sai quando e exatamente a de dentro mais esse par. E a regra e a mesma para quem ESCREVE
 // (`acharPaiol`): ali o empate ia para "a mais longa", que e a errada, e uma insercao nela somaria
 // um ao `5` em vez de ao contador — o "Out of memory" da E40 por outro caminho.
+//
+// SO O `5` FIXO FAZ A LEITURA FALSA (12/12/2026, relato de um jogador: "Out of memory" a 5% na b6). A regra pegava
+// qualquer lista de n+1 cujo primeiro par tem quantidade n, e uma lista VERDADEIRA tem essa forma sempre que o primeiro
+// item ficou com n-1 tiros: o 2 x 81mm Mortar (M252A1) da campanha dele voltou da b5 com `n=2: 98=1, 122=1`, a leitura
+// certa saiu como "aninhada", sobrou `n=1: 122=1`, o reabastecimento achou que o 98 tinha zerado e o inseriu de novo,
+// somando 1 na quantidade do 98 (que lia como contador) — a contagem real ficou 2 com tres pares e o jogo leu a linha,
+// e tudo o que vem depois dela, deslocado. A leitura falsa so existe porque o contador de fora e o `5` fixo do veiculo
+// (e entao a de dentro tem quatro pares): e so ela que sai.
 export function semAninhadas(leituras) {
   return leituras.filter((fora) => !leituras.some((dentro) => dentro !== fora
-    && dentro.forma === fora.forma && dentro.pm === fora.pm && fora.n === dentro.n + 1
+    && dentro.forma === fora.forma && dentro.pm === fora.pm && fora.n === 5 && dentro.n === 4
     && fora.paiol[0] && fora.paiol[0].qtd === dentro.n && fora.pn === dentro.pn - 4));
 }
 

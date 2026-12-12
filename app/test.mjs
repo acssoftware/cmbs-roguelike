@@ -7662,8 +7662,8 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
   const chaves = []; const w = (n) => { chaves.push(n.key); n.children.forEach(w); }; formationTree(fonte).roots.forEach(w);
   const p0 = priceOfPicks([{ source: fonte, nation: 'UKR', keep: chaves, xp: {} }], 'UKR', R)[0];
   const core = path.join(tmp, 'core.btt');
-  const m257 = [], m258 = [], m259 = [], m261 = [];
-  let visto257 = '', visto258 = '', visto259 = '', visto261 = '';
+  const m257 = [], m258 = [], m259 = [], m261 = [], m263 = [], m264 = [], m265 = [], m266 = [];
+  let visto257 = '', visto258 = '', visto259 = '', visto261 = '', visto263 = '', visto264 = '', visto265 = '', visto266 = '';
   try {
     await buildCoreForce({ picks: [p0], nation: 'UKR', enemy: 'RU', mapFile: mapa, workDir: tmp, out: core, trace });
     const forms = formationDirectory(core);
@@ -7730,6 +7730,107 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
     if (!recusa(() => C.renameFormation(slug, { key: raiz.key, name: 'X' }))) m261.push('renomeou sem forca levantada');
     C.saveState(st);
     visto261 = 'no brief da b1 a copia leva os dois titulos; sem forca, recusa';
+    // 263 (10/12/2026) o titulo da formacao ainda nao comprada (montagem da forca, loja): checado antes de gastar,
+    //     gravado pela chave na forca (indice do pick + resto da chave); so letras, digitos, espaco e - . ' ( )
+    for (const ruim of ['Ghost #1', 'Ghost & Co', 'Viper/2', 'Ação', ' ', 'x'.repeat(31)]) if (!recusa(() => C.checkDraftTitles([{ pick: 0, key: pel.key, name: ruim }], 1))) m263.push(`aceitou "${ruim}"`);
+    if (!recusa(() => C.checkDraftTitles([{ pick: 1, key: pel.key, name: 'Viper' }], 1))) m263.push('pick fora da lista passou');
+    if (!recusa(() => C.checkDraftTitles([{ pick: 0, key: 'abc', name: 'Viper' }], 1))) m263.push('chave ruim passou');
+    if (!recusa(() => C.renameFormation(slug, { key: raiz.key, name: 'Ghost #1' }))) m263.push('o rename aceitou #');
+    const bom = "1st Bn. (Recon)-A'";
+    const titulos = C.checkDraftTitles([{ pick: 0, key: pel.key, name: ` ${bom} ` }], 1);
+    const novo = { ...st, formationNames: {} };
+    C.writeDraftTitles(novo, titulos, 0, trace);
+    if (!igual(novo.formationNames, { [pel.coreId]: { key: pel.key, name: bom } })) m263.push(`gravado ${JSON.stringify(novo.formationNames)}`);
+    if (readFormationNames(C.coreForBattle(novo, 1, trace))[pel.coreId] !== bom) m263.push('a copia da b1 nao levou o titulo do rascunho');
+    const desloc = { ...st, formationNames: {} }; C.writeDraftTitles(desloc, titulos, 1, trace);
+    if (Object.keys(desloc.formationNames).length) m263.push(`base 1 gravou numa chave que nao existe: ${JSON.stringify(desloc.formationNames)}`);
+    C.saveState(st);
+    const webT = fs.readFileSync(path.join(import.meta.dirname, 'web', 'app.js'), 'utf8');
+    if (!webT.includes('titles: titulosDe(NEW.picks)') || !webT.includes('titles: titulosDe(recruits())') || !webT.includes('function podeTitularRascunho(')) m263.push('a pagina nao manda os titulos do rascunho');
+    if (!webT.includes(String.raw`/^[A-Za-z0-9.'()-](?:[A-Za-z0-9 .'()-]{0,28}[A-Za-z0-9.'()-])?$/`)) m263.push('a regra da pagina difere da do servidor');
+    visto263 = `"${bom}" no core id ${pel.coreId} e na copia da b1; #, &, /, acento e 31 caracteres recusados`;
+
+    // 264-266 O NOME DO TEAM LEADER (10/12/2026, FORMATO 134.4)
+    const RE = await import('./src/re.mjs');
+    const R266 = { ...R, leaderNames: { on: true, roles: ['infantry', 'tank'] } };
+    // 264 no no da unidade, no arquivo final da batalha: escreve, rele pela estrutura, regrava, apaga; o titulo fica
+    try {
+      const nosBat = bttNodes(walkBtt(openBtt(bat).completo));
+      const esq = nosBat.find((n) => n.core && n.tipo === 5), veic = nosBat.find((n) => n.core && n.tipo === 4);
+      const pede = { [esq.core]: 'Koval', ...(veic ? { [veic.core]: "O'Hara" } : {}), 999999: 'Ghost' };
+      const nomeado = path.join(tmp, 'bat-named.btt');
+      const w1 = RE.writeUnitNames(bat, nomeado, pede);
+      const lidos = RE.readUnitNames(nomeado);
+      if (lidos[esq.core] !== 'Koval' || (veic && lidos[veic.core] !== "O'Hara")) m264.push(`lidos ${JSON.stringify(lidos)}`);
+      if (!w1.ausentes.includes(999999)) m264.push('o core id fora da batalha nao voltou em ausentes');
+      if (Object.entries(quer).some(([k, v]) => readFormationNames(nomeado)[k] !== v)) m264.push(`os titulos mudaram: ${JSON.stringify(readFormationNames(nomeado))}`);
+      const de2 = path.join(tmp, 'bat-named2.btt'); RE.writeUnitNames(nomeado, de2, { [esq.core]: '', ...(veic ? { [veic.core]: 'Longername' } : {}) });
+      if (!igual(RE.readUnitNames(de2), veic ? { [veic.core]: 'Longername' } : {})) m264.push(`regravado ${JSON.stringify(RE.readUnitNames(de2))}`);
+      for (const ruim of ['Van Damme', 'Al', 'Planck', 'Ação', 'Bravo6']) if (!recusa(() => RE.writeUnitNames(bat, path.join(tmp, 'x.btt'), { [esq.core]: ruim }))) m264.push(`aceitou "${ruim}"`);
+      // pelo estado: so o que e elegivel e tem nome vai para o arquivo
+      const est = { units: [{ coreId: esq.core, role: 'infantry', name: 'Squad' }, ...(veic ? [{ coreId: veic.core, role: 'hq', name: 'Vehicle' }] : [])], leaderNames: { [esq.core]: { name: 'Zulu' }, ...(veic ? { [veic.core]: { name: 'Hotel' } } : {}) } };
+      const pelaCampanha = C.withLeaderNames(est, bat, trace, R266);
+      if (pelaCampanha === bat || !igual(RE.readUnitNames(pelaCampanha), { [esq.core]: 'Zulu' })) m264.push(`withLeaderNames: ${pelaCampanha === bat ? 'devolveu o arquivo sem nome' : JSON.stringify(RE.readUnitNames(pelaCampanha))}`);
+      if (C.withLeaderNames({ units: est.units, leaderNames: {} }, bat, trace, R266) !== bat) m264.push('sem nome nenhum nao devolveu o proprio arquivo');
+      visto264 = `esquadra (no ${esq.id})${veic ? ` e veiculo com tripulacao (no ${veic.id})` : ''}; regravar e apagar; so o papel elegivel`;
+    } catch (e) { m264.push('excecao: ' + String(e.message).slice(0, 200)); }
+    // 265 no roster do save: o lider de agora troca de nome, o resto byte a byte igual; o lider morto leva o nome
+    try {
+      const s60 = path.join(import.meta.dirname, '../research/exemplos/e60_bit20.bts');
+      const ros = readRoster(s60), tails = readRosterTails(s60);
+      const u11 = ros.unidades.find((u) => u.coreId === 11);
+      const l11 = RE.leaderOfUnit(u11, tails);
+      if (!l11 || l11.estado > 1 || !(tails[l11.indice].chefeDaUnidade || tails[l11.indice].lidera)) m265.push(`lider da 11: ${JSON.stringify(l11)}`);
+      const ren = path.join(tmp, 'ren.bts');
+      const est = { units: [{ coreId: 11, role: 'infantry', name: 'Squad 11' }, { coreId: 47, role: 'hq', name: 'HQ 47' }], leaderNames: { 11: { name: 'Wolfhound-Smith' }, 47: { name: 'Nobody' } } };
+      const r1 = C.renameLeadersInRoster(est, s60, ren, trace, R266);
+      const depois = readRoster(ren).unidades.find((u) => u.coreId === 11);
+      if (r1 !== ren || depois.soldados.find((x) => x.indice === l11.indice)?.nome !== 'Wolfhound-Smith' || readRoster(ren).total !== ros.total) m265.push(`roster: ${depois.soldados.map((x) => x.nome).join(' ')}`);
+      if (readRoster(ren).unidades.find((u) => u.coreId === 47).soldados.some((x) => x.nome === 'Nobody')) m265.push('renomeou uma unidade de papel nao elegivel');
+      if (C.renameLeadersInRoster(est, ren, path.join(tmp, 'ren2.bts'), trace, R266) !== null) m265.push('segunda passada nao foi idempotente');
+      if (!recusa(() => RE.renameSoldiers(s60, path.join(tmp, 'x.bts'), new Map([[l11.indice, 'Planck']])))) m265.push('Planck passou no roster');
+      // o caido: Herasymenko lidera a 47 e esta morto (estado 3)
+      const caiu = { units: [{ coreId: 47, role: 'infantry', name: 'Squad 47' }, { coreId: 11, role: 'infantry', name: 'Squad 11' }], leaderNames: { 47: { name: 'Herasymenko' }, 11: { name: l11.nome } } };
+      const res = { battle: 3 };
+      C.readLeaders(caiu, s60, res, R266, trace);
+      if (caiu.leaderNames[47] || caiu.leaderFallen?.[47]?.name !== 'Herasymenko' || caiu.leaderFallen[47].battle !== 3) m265.push(`caido: ${JSON.stringify({ n: caiu.leaderNames, f: caiu.leaderFallen })}`);
+      if (caiu.leaderNames[11]?.name !== l11.nome) m265.push('o lider vivo perdeu o nome');
+      if (caiu.leaders[47] || caiu.leaders[11] !== l11.nome) m265.push(`lideres lidos: ${JSON.stringify(caiu.leaders)}`);
+      const kit = { units: caiu.units, leaderNames: { 47: { name: 'Herasymenko' } } };
+      C.readLeaders(kit, s60, { battle: 3 }, R266, trace, { fallen: false });
+      if (!kit.leaderNames[47]) m265.push('no kit-out o nome caiu');
+      visto265 = `lider da 11 ${l11.nome} vira Wolfhound-Smith; Herasymenko (47, morto) perde o nome; idempotente`;
+    } catch (e) { m265.push('excecao: ' + String(e.message).slice(0, 200)); }
+    // 266 a campanha: grava, apaga, recusa papel e nome; o rascunho pela chave; o Reset devolve; pagina e rota
+    try {
+      const comPapel = st.units.map((u, k) => ({ ...u, role: k === 1 ? 'infantry' : 'hq' }));
+      const inf = comPapel[1], hq = comPapel[0];
+      C.saveState({ ...st, units: comPapel, stage: 'brief' });
+      const RR = C.rules();
+      const ok266 = !!RR.leaderNames && (RR.leaderNames.roles || []).includes('infantry') && (RR.leaderNames.roles || []).includes('tank');
+      if (!ok266) m266.push(`rules.leaderNames: ${JSON.stringify(RR.leaderNames)}`);
+      let s2 = C.renameLeader(slug, { coreId: inf.coreId, name: ' Koval ' });
+      if (s2.leaderNames?.[inf.coreId]?.name !== 'Koval') m266.push(`gravado ${JSON.stringify(s2.leaderNames)}`);
+      if (!recusa(() => C.renameLeader(slug, { coreId: hq.coreId, name: 'Koval' }))) m266.push('papel hq aceitou');
+      if (!recusa(() => C.renameLeader(slug, { coreId: inf.coreId, name: 'Van Damme' }))) m266.push('nome com espaco aceitou');
+      if (!recusa(() => C.renameLeader(slug, { coreId: 999999, name: 'Koval' }))) m266.push('unidade inexistente aceitou');
+      s2 = C.renameLeader(slug, { coreId: inf.coreId, name: '' });
+      if (s2.leaderNames?.[inf.coreId]) m266.push('apagar nao apagou');
+      for (const ruim of [{ pick: 1, key: inf.key, name: 'Ode' }, { pick: 0, key: 'x', name: 'Ode' }, { pick: 0, key: inf.key, name: 'O' }]) if (!recusa(() => C.checkDraftLeaders([ruim], 1))) m266.push(`rascunho aceitou ${JSON.stringify(ruim)}`);
+      const dr = C.checkDraftLeaders([{ pick: 0, key: inf.key, name: 'Ode' }, { pick: 0, key: hq.key, name: 'Hqman' }], 1);
+      const novo = { units: comPapel, leaderNames: {} };
+      C.writeDraftLeaders(novo, dr, 0, trace, R266);
+      if (!igual(novo.leaderNames, { [inf.coreId]: { name: 'Ode' } })) m266.push(`rascunho gravado ${JSON.stringify(novo.leaderNames)}`);
+      const web266 = fs.readFileSync(path.join(import.meta.dirname, 'web', 'app.js'), 'utf8');
+      const srv266 = fs.readFileSync(path.join(import.meta.dirname, 'server.mjs'), 'utf8');
+      if (!/leader-name/.test(srv266) || !/leader-name/.test(web266)) m266.push('rota leader-name faltando');
+      if (!web266.includes('leaders: lideresDe(NEW.picks)') || !web266.includes('leaders: lideresDe(recruits())')) m266.push('a pagina nao manda os lideres do rascunho');
+      if (!web266.includes('leaderButton: (n) => botaoLider(pick, n, renderPicks')) m266.push('o grafico da loja sem o botao do lider');
+      const cv266 = fs.readFileSync(path.join(import.meta.dirname, 'web', 'canvas.js'), 'utf8');
+      if (!cv266.includes('force.leaderButton(n)')) m266.push('o bloco do canvas sem o botao do lider');
+      visto266 = `Koval no core ${inf.coreId}, apagado; hq, espaco e unidade inexistente recusados; rascunho so na unidade elegivel`;
+      C.saveState(st);
+    } catch (e) { m266.push('excecao: ' + String(e.message).slice(0, 200)); }
     st.stage = 'play'; C.saveState(st);
     if (!recusa(() => C.renameFormation(slug, { key: raiz.key, name: 'Late' }))) m259.push('renomeou com a batalha em jogo');
     visto259 = `pelo core id ${raiz.coreId}; Reset desfaz; a copia da b2 leva os dois e o core fica igual`;
@@ -7740,6 +7841,10 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
   ok(!m257.length, `(257) titulo de formacao no .btt: ${visto257}${m257.length ? ' — ' + m257.join('; ') : ''}`);
   ok(!m258.length, `(258) a batalha montada leva o titulo: ${visto258}${m258.length ? ' — ' + m258.join('; ') : ''}`);
   ok(!m259.length, `(259) o titulo na campanha: ${visto259}${m259.length ? ' — ' + m259.join('; ') : ''}`);
+  ok(!m263.length, `(263) titulo da formacao ainda nao comprada e a regra dos caracteres: ${visto263}${m263.length ? ' — ' + m263.join('; ') : ''}`);
+  ok(!m264.length, `(264) nome do team leader no no da unidade: ${visto264}${m264.length ? ' — ' + m264.join('; ') : ''}`);
+  ok(!m265.length, `(265) nome do team leader no roster e o lider caido: ${visto265}${m265.length ? ' — ' + m265.join('; ') : ''}`);
+  ok(!m266.length, `(266) nome do team leader na campanha: ${visto266}${m266.length ? ' — ' + m266.join('; ') : ''}`);
 
   // 260 servidor e tela falam a mesma versao, e a rota e a linha do painel existem
   const srv = fs.readFileSync(path.join(import.meta.dirname, 'server.mjs'), 'utf8');
@@ -7747,7 +7852,7 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
   const ext = fs.readFileSync(path.join(import.meta.dirname, '..', 'tools', 're', 'extras.mjs'), 'utf8');
   const nApi = Number(/const API_LEVEL = (\d+);/.exec(srv)?.[1]), nWeb = Number(/const API_EXPECTED = (\d+);/.exec(web)?.[1]);
   const m260 = [];
-  if (nApi !== nWeb || nApi < 22) m260.push(`API ${nApi} / pagina ${nWeb}`);
+  if (nApi !== nWeb || nApi < 23) m260.push(`API ${nApi} / pagina ${nWeb}`);
   if (!/formation-name/.test(srv) || !/formation-name/.test(web) || !/function renameRow/.test(web)) m260.push('rota ou linha do painel faltando');
   if (/erros\.push\(`id \$\{r\.id\} \$\{r\.nm\}: nome embutido \(bit 0x10\)`\)/.test(ext)) m260.push('a checagem ainda recusa todo nome');
   ok(!m260.length, `(260) API ${nApi}, rota formation-name e o Rename no painel${m260.length ? ' — ' + m260.join('; ') : ''}`);
@@ -7768,11 +7873,54 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
   if (!linha.includes('input') || !linha.includes('.title-edit')) m262.push('clicar no campo seleciona a linha');
   if (!corpoDe(web, 'function forceApi(').includes('renameButton:')) m262.push('o grafico da loja sem o botao');
   if (!vista.includes('renameButton:')) m262.push('o grafico so-leitura sem o botao');
-  if (!cv.includes('force.renameButton(n, texto)') || !cv.includes(".title-edit')")) m262.push('o bloco do canvas sem o botao');
+  if (!cv.includes('force.renameButton(n, texto)') || !cv.includes(".title-edit")) m262.push('o bloco do canvas sem o botao');
   if (!grava || /renderCampaign|loadStatus/.test(grava) || !grava.includes('redraw()')) m262.push('gravar recarrega a campanha');
   for (const k of ["'result', 'brief'", 's.coreFile', 'pick.owned', 'n.isFormation', 'n.forceKey']) if (!pode.includes(k)) m262.push(`podeTitular sem ${k}`);
   if (!corpoDe(web, 'function editarTitulo(').includes("'Escape'")) m262.push('Esc nao cancela');
   ok(!m262.length, `(262) o botao rename ao lado do nome: lista, grafico da loja e so-leitura${m262.length ? ' — ' + m262.join('; ') : ''}`);
+}
+
+// 267. O SAVE DA BATALHA ENTREGUE COM O NOME DO LIDER (11/12/2026, a UKR do autor: "o jogo nao esta identificando o
+//      save da minha campanha"). Com team leader nomeado o jogo recebe battle-named.btt, e a transicao traz o hash dela:
+//      inspectSave tem de reconhece-la como a batalha esperada, e um hash desconhecido continua "outra batalha".
+{
+  const C = await import('./src/campaign.mjs');
+  const slug = 'ZZ-T267'; const m = [];
+  try {
+    const dir = path.join(C.dirOf(slug), 'battles', '03'); fs.mkdirSync(dir, { recursive: true });
+    const btt = path.join(dir, 'battle.btt'), named = path.join(dir, 'battle-named.btt');
+    fs.writeFileSync(btt, 'batalha sem nome'); fs.writeFileSync(named, 'batalha com o nome do lider');
+    const st = { slug, seenSaves: [], current: { n: 3, bttFile: btt, handed: [] } };
+    const fatos = (conteudo) => ({ liveBytes: 400, sha1self: 'x' + conteudo.length, battles: [{ name: 'A', sha1: sha1(Buffer.from(conteudo)) }] });
+    const v1 = inspectSave(st, fatos('batalha com o nome do lider'), 'C:/jogo/b3 trans.bts');
+    if (v1.kind !== 'ready') m.push(`a copia nomeada: ${v1.kind}`);
+    const v2 = inspectSave(st, fatos('batalha sem nome'), 'C:/jogo/b3 trans 2.bts');
+    if (v2.kind !== 'ready') m.push(`o battle.btt: ${v2.kind}`);
+    const v3 = inspectSave(st, fatos('outra coisa'), 'C:/jogo/b3 trans 3.bts');
+    if (v3.kind !== 'other-battle') m.push(`hash desconhecido: ${v3.kind}`);
+  } catch (e) { m.push('excecao: ' + e.message); } finally { fs.rmSync(C.dirOf(slug), { recursive: true, force: true }); }
+  ok(!m.length, `(267) a transicao da batalha entregue com o nome do lider e reconhecida${m.length ? ' — ' + m.join('; ') : ''}`);
+}
+
+// 268. A LISTA VERDADEIRA QUE PARECIA "ANINHADA" (12/12/2026, relato de um jogador: "Out of memory" a 5% na b6). A linha
+//      do 2 x 81mm Mortar (M252A1) dele voltou da b5 com `n=2: 98=1, 122=1` — um primeiro par com quantidade n-1, a forma
+//      da leitura falsa da E77 —, o reabastecimento leu `n=1: 122=1`, reinseriu o 98 e deixou a contagem em 2 com tres
+//      pares. A leitura certa tem de ficar; a falsa da E77 (contador de fora = o `5` fixo do veiculo) continua saindo.
+{
+  const T = await import('../tools/re/toe_veiculos.mjs');
+  const m = [];
+  // a linha 233 do save do jogador, como o jogo a gravou (o bloco inteiro: u.ini = 0, u.ff = onde fica o `ff ff`)
+  const peca = Buffer.from('e900000009020000000004020402010504030000000000000000000101010200620001007a0001000000ffff000000000000', 'hex');
+  const up = { ini: 0, ff: 42 };
+  const a1 = T.acharPaiol(peca, up, { 98: 100, 122: 8 }, 'canhao');
+  if (a1.rabo?.n !== 2 || a1.faltando.length || a1.map((s) => s.item).join(',') !== '98,122') m.push(`a peca leu n=${a1.rabo?.n} ${a1.map((s) => s.item + '=' + s.tem).join(' ')}, faltando ${a1.faltando}`);
+  // o veiculo da E77: ... 05 00 | 0c 00 | 04 00 | 4 pares | m=0 | x — a leitura n=5 com primeiro par 12=4 e falsa
+  const par = (i, q) => { const b = Buffer.alloc(4); b.writeUInt16LE(i); b.writeUInt16LE(q, 2); return b; };
+  const veic = Buffer.concat([Buffer.alloc(16, 0x11), Buffer.from('05000c000400', 'hex'), par(4, 11011), par(541, 900), par(531, 21), par(524, 9), Buffer.from('00000700', 'hex')]);
+  const uv = { ini: 0, ff: veic.length };
+  const lv = T.semAninhadas(T.lerRabo(veic, uv, 'veiculo', true));
+  if (lv.length !== 1 || lv[0].n !== 4) m.push(`o veiculo da E77 leu ${lv.map((r) => 'n=' + r.n).join(' ')}`);
+  ok(!m.length, `(268) a lista verdadeira com primeiro par n-1 fica; a falsa da E77 (contador 5) sai${m.length ? ' — ' + m.join('; ') : ''}`);
 }
 
 // 93-100 (o mapa a partir do CSV do CMAutoEditor e a ferramenta de mapas offline) foram com a ferramenta para

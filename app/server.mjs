@@ -26,7 +26,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // process starts. So a page fresh from git can be talking to a server from an hour ago, and the
 // symptom is a field that is simply missing from a response. Raise this number whenever the API
 // gains or changes a field the page depends on: the page compares it and says what to restart.
-const API_LEVEL = 22;
+const API_LEVEL = 23;
 const STARTED_AT = new Date().toISOString();
 
 const send = (res, code, body, headers = {}) => {
@@ -318,6 +318,8 @@ route('POST', /^\/api\/campaigns\/([^/]+)\/standdown$/, async (m, body) => {
 // O titulo proprio de uma formacao (06/12/2026, FORMATO 134.3): grava na hora, como tirar de campo; a proxima batalha
 // montada o leva. Nome vazio apaga.
 route('POST', /^\/api\/campaigns\/([^/]+)\/formation-name$/, async (m, body) => campaign.renameFormation(decodeURIComponent(m[1]), { key: body?.key, name: body?.name }));
+// THE TEAM LEADER'S NAME (10/12/2026, FORMATO 134.4): written to the state at once, like a formation's title.
+route('POST', /^\/api\/campaigns\/([^/]+)\/leader-name$/, async (m, body) => campaign.renameLeader(decodeURIComponent(m[1]), { coreId: body?.coreId, name: body?.name }));
 
 // O CAMINHO DE BATALHAS (E176): revelar um no seguinte com pontos operacionais, e escolher a proxima batalha.
 route('POST', /^\/api\/campaigns\/([^/]+)\/path\/reveal$/, async (m, body) => campaign.revealNode(decodeURIComponent(m[1]), body || {}));

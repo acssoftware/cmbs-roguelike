@@ -20,7 +20,7 @@ import { planDefense, tierOf, durationFor, rng, budgetFor, tierBudgets } from '.
 import { generatePath, publicPath, publicView, revealCost, START_ID, campaignCalendar, hashSeed, weatherFor, weatherWeights } from './path.mjs';
 import { planMeetForce, meetBuildInputs } from './meet.mjs';
 import { rebuildVehicles, resetLaunchers, resetSmoke, stripVehicleGear, buildCoreForce, buildBattle, buildCampaign, injectBattle, replaceMen, restoreWeapons, resupply, grantAmmo, resupplyVehicles, unitDirectory, formationDirectory, enemyDirectory, activateUnits, growCoreForce, growSaveRoster, applyAttributes, syncRosterAttributes } from './forge.mjs';
-import { writeHeader, EXPERIENCE_LEVELS, writeFormationNames, FORMATION_TITLE } from './re.mjs';
+import { writeHeader, EXPERIENCE_LEVELS, writeFormationNames, FORMATION_TITLE, writeUnitNames, leaderNameValid, renameSoldiers, leaderOfUnit } from './re.mjs';
 import { readKills, readPersonnel } from './personnel.mjs';
 import { unitLedger, honourableMentions, leadersOf } from './honours.mjs';
 import { findCampaignSaves, saveFacts, sha1, LIVE_BATTLE_BYTES, readTransition, casualtyList, lightlyWounded, toeWeapons, lostWeapons, offIssueWeapons, fullLoads, poolLoads, missingLoads, missingGrenades, resetPlan, AAR_ZERO } from './transition.mjs';
@@ -2133,19 +2133,23 @@ function fitsOf(state, R) {
 
 // A FORCA COMPRADA NO QUARTERMASTER DA BATALHA 1 (18/10, autor): a campanha nasceu sem ela, a batalha 1 ja foi escolhida no
 // caminho, e o Intel e a montagem esperam por ela. Mesmas checagens e mesma cunhagem da criacao; o estagio fica `brief`.
-export async function raiseForce(slug, { picks } = {}, note = () => {}) {
+export async function raiseForce(slug, { picks, titles, leaders } = {}, note = () => {}) {
   const state = loadState(slug);
   const R = rules();
   if (state.coreFile || (state.units || []).length) throw new Error('this campaign already has a force');
   if (state.stage !== 'brief' || !state.next || state.next.n !== 1) throw new Error('the force is raised in the Quartermaster, after battle 1 is chosen on the battle path');
   checkPicks(picks);
   if (!picks.length) throw new Error('pick at least one formation for your force');
+  const titulos = checkDraftTitles(titles, picks.length);
+  const lideres = checkDraftLeaders(leaders, picks.length);
   checkArmies(picks, state.armies);
   const nation = nationOfPicks(picks, state.nation || (state.armies || [])[0]);
   const { priced, spent } = checkForce(picks, nation, rulesFor(state, R), { budget: state.credits, armies: state.armies });
   const trace = traceOf(slug, { battle: 1 });
   state.nation = nation;
   await mintForce(state, priced, R, note, trace);
+  writeDraftTitles(state, titulos, 0, trace);
+  writeDraftLeaders(state, lideres, 0, trace, R);
   state.credits -= spent;
   lancar(state, { battle: 1, kind: 'raise', spend: spent });
   // a Special Forces comprada aqui ganha o kit-out antes da batalha 1 (19/10)
@@ -2162,6 +2166,7 @@ export async function raiseForce(slug, { picks } = {}, note = () => {}) {
 // placeholder that the app overwrites inside the transition save before the player ever loads it. The copy in the
 // campaign folder is what undo compares against before deleting the game's one.
 async function writeCampaignFile(state, battleFile, R, trace, { noRefit = false } = {}) {
+  battleFile = withLeaderNames(state, battleFile, trace, R);   // o nome do lider no no, por ultimo (10/12)
   const camOut = state.campaignFile || path.join(paths().campaigns, `CMBSDC ${state.slug}.cam`);
   await buildCampaign({
     coreFile: state.coreFile,
@@ -2393,7 +2398,11 @@ async function deliverIntoSave(state, n, nx, bttFile, { semRefit = false, tag, n
   const slotName = state.battleSlots[slotFor(state, n)];
   await note(DELIVER_STEPS.inject);
   abrirEntrega(slug, out);
-  injectBattle({ save: source, battleName: slotName, btt: bttFile, out, percentages: campaignPercentages(R, semRefit ? { rest: 0 } : {}), trace });
+  // O NOME DO LIDER (10/12, FORMATO 134.4): na linha dele no roster, se a unidade ja tem homens; no no da unidade, no
+  // arquivo entregue, se ainda nao. Os dois por ultimo: nada depois le o roster nem os registros da batalha.
+  { const r = renameLeadersInRoster(state, source, path.join(dirOf(slug), 'work', `leaders-${tag}.bts`), trace, R); if (r) source = r; }
+  const entregue = withLeaderNames(state, bttFile, trace, R);
+  injectBattle({ save: source, battleName: slotName, btt: entregue, out, percentages: campaignPercentages(R, semRefit ? { rest: 0 } : {}), trace });
   trace.event('save.handedFile', { battle: n, file: out });
   return {
     out,
@@ -2805,12 +2814,13 @@ function withTitles(state, n, trace) {
 // GIVE A FORMATION ITS OWN TITLE — or take it away with an empty one. Written to the state at once (like standing a
 // unit down): nothing is bought, and the next battle the app builds carries it. `key` is the formation's place in the
 // force tree, the same key the units have; the title is kept by the formation's core id.
+const TITLE_RULE = "a formation title is 1 to 30 characters: letters, digits, spaces and - . ' ( ) only (no accents or other symbols)";
 export function renameFormation(slug, { key, name } = {}) {
   const state = loadState(slug);
   if (state.stage !== 'result' && state.stage !== 'brief') throw new Error('formations are renamed between battles, in the Quartermaster');
   if (!state.coreFile || !fs.existsSync(state.coreFile)) throw new Error('there is no force yet: raise it first');
   const title = String(name ?? '').trim();
-  if (title && !FORMATION_TITLE.test(title)) throw new Error('a formation title is 1 to 30 plain characters (letters, digits, spaces and punctuation, no accents)');
+  if (title && !FORMATION_TITLE.test(title)) throw new Error(TITLE_RULE);
   const f = formationDirectory(state.coreFile).find((x) => x.key === String(key));
   if (!f) throw new Error(`there is no formation at ${key} in this force`);
   const names = { ...(state.formationNames || {}) };
@@ -2820,6 +2830,171 @@ export function renameFormation(slug, { key, name } = {}) {
   saveState(state);
   traceOf(slug, { battle: state.current?.n }).event('force.rename', { coreId: f.coreId, formation: f.name, from: before, to: title || null });
   return state;
+}
+
+// THE TITLE OF A FORMATION NOT BOUGHT YET (10/12/2026, autor: "achei que ja havia te pedido isso"). On the screen that
+// raises the force and in the shop, a formation picked but not yet paid for takes its title in the pick; the page sends
+// them as [{ pick, key, name }] — `pick` the place in the list of picks being bought, `key` the formation's key in that
+// pick's tree. Checked before anything is spent; written once the formation is core, by the key it has in the force
+// (the pick's index in the campaign, then the rest of the key: the rule of ownedPicksOf on the page).
+export function checkDraftTitles(titles, count) {
+  if (titles == null) return [];
+  if (!Array.isArray(titles)) throw new Error('the formation titles must be a list');
+  return titles.map((t) => {
+    const pick = Number(t?.pick); const key = String(t?.key ?? ''); const name = String(t?.name ?? '').trim();
+    if (!Number.isInteger(pick) || pick < 0 || pick >= count) throw new Error(`a formation title points at pick ${t?.pick}, and ${count} formation(s) are being bought`);
+    if (!/^\d+(\.\d+)*$/.test(key)) throw new Error(`a formation title points at "${key}", which is not a formation key`);
+    if (!FORMATION_TITLE.test(name)) throw new Error(`"${name}": ${TITLE_RULE}`);
+    return { pick, key, name };
+  });
+}
+export function writeDraftTitles(state, titulos, base, trace) {
+  if (!titulos.length) return;
+  const dir = formationDirectory(state.coreFile);
+  const names = { ...(state.formationNames || {}) };
+  const escritos = [], fora = [];
+  for (const t of titulos) {
+    const i = t.key.indexOf('.');
+    const forceKey = String(base + t.pick) + (i < 0 ? '' : t.key.slice(i));
+    const f = dir.find((x) => x.key === forceKey);
+    if (!f) { fora.push(forceKey); continue; }
+    names[f.coreId] = { key: forceKey, name: t.name };
+    escritos.push({ coreId: f.coreId, formation: f.name, title: t.name });
+  }
+  state.formationNames = names;
+  if (escritos.length) trace.event('force.draftTitles', { written: escritos });
+  if (fora.length) trace.event('force.draftTitlesSkipped', { keys: fora });
+}
+
+// THE TEAM LEADER'S NAME (FORMATO 134.4, 10/12/2026, autor: "estruturar a possibilidade de renomear team leaders das
+// unidades. Vamos permitir apenas para esquadroes de infantaria e tanques por enquanto"). The player names the man who
+// leads a unit; the game shows him by that surname. `state.leaderNames = { coreId: { name } }`. Two ways in, by what
+// the unit is when the battle is handed over (`withLeaderNames`, `renameLeadersInRoster`): with no men in the roster
+// yet, the name goes on the unit's node in the battle's final file and the game gives it to the leader it creates
+// (134.2); with men, it goes on the leader's line of the delivered save's roster (134.1). A leader who dies (state 3
+// when the result is read) takes his name with him (`readLeaders`): the unit is shown unnamed and the player may name
+// the next one. `state.leaders` is who leads each eligible unit in the last save read, for the screen.
+const LEADER_RULE = "a team leader's name is one word of 3 to 24 letters (an apostrophe or a hyphen may join them): no spaces, no accents, no digits";
+export function leaderNameEligible(u, R = rules()) {
+  const L = R.leaderNames;
+  return !!(u && L && L.on !== false && (L.roles || []).includes(u.role));
+}
+export function renameLeader(slug, { coreId, name } = {}) {
+  const state = loadState(slug); const R = rules();
+  if (state.stage !== 'result' && state.stage !== 'brief') throw new Error('team leaders are named between battles, in the Quartermaster');
+  if (!state.coreFile || !fs.existsSync(state.coreFile)) throw new Error('there is no force yet: raise it first');
+  const id = Number(coreId);
+  const u = (state.units || []).find((x) => x.coreId === id);
+  if (!u) throw new Error(`there is no unit ${coreId} in this force`);
+  if (!leaderNameEligible(u, R)) throw new Error(`${u.name}: for now only ${(R.leaderNames?.roles || []).join(' and ')} units take a team leader's name`);
+  const nome = String(name ?? '').trim();
+  if (nome && !leaderNameValid(nome)) throw new Error(LEADER_RULE);
+  const names = { ...(state.leaderNames || {}) };
+  const before = names[id]?.name || null;
+  if (nome) names[id] = { name: nome }; else delete names[id];
+  state.leaderNames = names;
+  if (nome && state.leaderFallen?.[id]) { state.leaderFallen = { ...state.leaderFallen }; delete state.leaderFallen[id]; }
+  saveState(state);
+  traceOf(slug, { battle: state.current?.n }).event('force.leaderName', { coreId: id, unit: u.name, from: before, to: nome || null });
+  return state;
+}
+// The names given to units not bought yet (the force being raised, the shop): [{ pick, key, name }], like the titles.
+export function checkDraftLeaders(leaders, count) {
+  if (leaders == null) return [];
+  if (!Array.isArray(leaders)) throw new Error("the team leaders' names must be a list");
+  return leaders.map((t) => {
+    const pick = Number(t?.pick); const key = String(t?.key ?? ''); const name = String(t?.name ?? '').trim();
+    if (!Number.isInteger(pick) || pick < 0 || pick >= count) throw new Error(`a team leader's name points at pick ${t?.pick}, and ${count} formation(s) are being bought`);
+    if (!/^\d+(\.\d+)*$/.test(key)) throw new Error(`a team leader's name points at "${key}", which is not a unit key`);
+    if (!leaderNameValid(name)) throw new Error(`"${name}": ${LEADER_RULE}`);
+    return { pick, key, name };
+  });
+}
+export function writeDraftLeaders(state, lista, base, trace, R = rules()) {
+  if (!lista.length) return;
+  const porChave = new Map((state.units || []).map((u) => [u.key, u]));
+  const names = { ...(state.leaderNames || {}) };
+  const escritos = [], fora = [];
+  for (const t of lista) {
+    const i = t.key.indexOf('.');
+    const forceKey = String(base + t.pick) + (i < 0 ? '' : t.key.slice(i));
+    const u = porChave.get(forceKey);
+    if (!u || !leaderNameEligible(u, R)) { fora.push(forceKey); continue; }
+    names[u.coreId] = { name: t.name };
+    escritos.push({ coreId: u.coreId, unit: u.name, name: t.name });
+  }
+  state.leaderNames = names;
+  if (escritos.length) trace.event('force.draftLeaders', { written: escritos });
+  if (fora.length) trace.event('force.draftLeadersSkipped', { keys: fora });
+}
+// { coreId: surname } of the names that still apply: set, and on a unit that is eligible.
+function leaderNamesOf(state, R = rules()) {
+  const units = new Map((state.units || []).map((u) => [u.coreId, u]));
+  const out = {};
+  for (const [id, x] of Object.entries(state.leaderNames || {})) if (x?.name && leaderNameEligible(units.get(Number(id)), R)) out[id] = x.name;
+  return out;
+}
+// The battle file to hand over: `file` itself when nobody is named, else a copy beside it with the names on the units'
+// nodes. Always the LAST thing done to a battle file: nothing that reads records by pattern may read it after.
+export function withLeaderNames(state, file, trace, R = rules()) {
+  const pedidos = leaderNamesOf(state, R);
+  if (!Object.keys(pedidos).length) return file;
+  const out = file.replace(/\.btt$/i, '') + '-named.btt';
+  const r = writeUnitNames(file, out, pedidos);
+  trace.wrote('battle.leaderNames', out);
+  trace.event('battle.leaderNames', { written: r.escritos.map((x) => ({ coreId: x.coreId, name: x.nome })), notInBattle: r.ausentes });
+  return out;
+}
+// The leader's line of the delivered save: for each named unit that has men, the man who leads it now takes the name —
+// unless a man of the unit already carries it and is not dead (the leader himself, or the wounded one waiting to be
+// replaced: nobody else takes his name meanwhile). Null when nothing changes.
+export function renameLeadersInRoster(state, save, out, trace, R = rules()) {
+  const pedidos = leaderNamesOf(state, R);
+  if (!Object.keys(pedidos).length) return null;
+  const roster = readRoster(save); const caudas = readRosterTails(save);
+  const troca = new Map(); const feitos = [];
+  for (const u of roster.unidades) {
+    const nome = pedidos[u.coreId];
+    if (!nome || !u.soldados.length) continue;
+    if (u.soldados.some((s) => s.nome === nome && s.estado < 3)) continue;
+    const l = leaderOfUnit(u, caudas);
+    if (!l) continue;
+    troca.set(l.indice, nome);
+    feitos.push({ coreId: u.coreId, from: l.nome, to: nome });
+  }
+  if (!troca.size) return null;
+  renameSoldiers(save, out, troca);
+  trace.wrote('roster.leaderNames', out);
+  trace.event('roster.leaderNames', { renamed: feitos });
+  return out;
+}
+// WHO LEADS NOW, read with every result: `state.leaders` for the screen and, with `fallen`, the named leaders who died
+// (state 3) lose their name — `state.leaderFallen` says so on the screen until the player names the next one.
+export function readLeaders(state, savePath, result, R = rules(), trace = QUIET_TRACE, { fallen = true } = {}) {
+  if (R.leaderNames?.on === false) return;
+  let roster, caudas;
+  try { roster = readRoster(savePath); caudas = readRosterTails(savePath); } catch (e) { trace.event('leaders.unread', { error: e.message }); return; }
+  const units = new Map((state.units || []).map((u) => [u.coreId, u]));
+  const lideres = {}; const caidos = [];
+  for (const u of roster.unidades) {
+    if (!u.soldados.length || !leaderNameEligible(units.get(u.coreId), R)) continue;
+    const dado = state.leaderNames?.[u.coreId]?.name || null;
+    const homem = dado ? u.soldados.find((s) => s.nome === dado) : null;
+    if (fallen && homem && homem.estado === 3) caidos.push({ coreId: u.coreId, name: dado, unit: units.get(u.coreId).name });
+    // nobody standing (all dead or carried off): no leader to show until the unit is made whole
+    const l = homem && homem.estado <= 1 ? homem : leaderOfUnit(u, caudas);
+    if (l) lideres[u.coreId] = l.nome;
+  }
+  state.leaders = lideres;
+  if (!fallen) return;
+  state.leaderFallen = {};
+  if (caidos.length) {
+    const names = { ...(state.leaderNames || {}) };
+    for (const c of caidos) { delete names[c.coreId]; state.leaderFallen[c.coreId] = { name: c.name, battle: result.battle }; }
+    state.leaderNames = names;
+    trace.event('leader.fallen', { battle: result.battle, leaders: caidos });
+  }
+  result.leadersFallen = caidos;
 }
 
 // TIRAR UMA FORMACAO DE CAMPO — e por ela de volta.
@@ -2872,6 +3047,7 @@ const retratoDaLoja = (state) => ({
   present: (state.units || []).filter((u) => u.present).map((u) => u.coreId),
   // the formation titles are written at once too (06/12/2026), so Reset takes them back as well
   formationNames: JSON.parse(JSON.stringify(state.formationNames || {})),
+  leaderNames: JSON.parse(JSON.stringify(state.leaderNames || {})),
   at: new Date().toISOString(),
 });
 
@@ -2909,6 +3085,7 @@ export function resetShop(slug) {
   for (const u of state.units || []) u.present = emCampo.has(u.coreId);
   // a snapshot taken before the titles existed has none to give back: the titles of now stay
   if (snap.formationNames) state.formationNames = JSON.parse(JSON.stringify(snap.formationNames));
+  if (snap.leaderNames) state.leaderNames = JSON.parse(JSON.stringify(snap.leaderNames));
   saveState(state);
 
   // O gabarito de engenharia reversa nao pode ficar com uma marca que o jogador retirou: a linha
@@ -3525,15 +3702,23 @@ export function chooseNode(slug, { node } = {}) {
 //      (conferido byte a byte), então o hash dela diz de qual batalha o save é.
 //
 // O que sobra é o save da transição desta batalha, e só ele é oferecido.
+// O ARQUIVO QUE O JOGO RECEBE NAO E SEMPRE O battle.btt (11/12/2026, a UKR do autor: "o jogo nao esta identificando o
+// save"). Com um team leader nomeado, a entrega leva a copia `battle-named.btt` (withLeaderNames), e o save traz o hash
+// DELA; comparar so com o battle.btt dava a transicao da b3 como "outra batalha". Os hashes de uma batalha sao os dois.
+function hashesDaBatalha(bttFile) {
+  const out = [];
+  for (const f of [bttFile, bttFile.replace(/\.btt$/i, '') + '-named.btt']) {
+    try { if (fs.existsSync(f)) out.push(sha1(fs.readFileSync(f))); } catch { /* ilegivel: so nao entra */ }
+  }
+  return out;
+}
 function batalhasConhecidas(state) {
   const out = new Map();
   const dir = path.join(dirOf(state.slug), 'battles');
   let itens = [];
   try { itens = fs.readdirSync(dir); } catch { return out; }
   for (const d of itens) {
-    const f = path.join(dir, d, 'battle.btt');
-    if (!fs.existsSync(f)) continue;
-    try { out.set(sha1(fs.readFileSync(f)), Number(d)); } catch { /* ilegivel: so nao entra */ }
+    for (const h of hashesDaBatalha(path.join(dir, d, 'battle.btt'))) out.set(h, Number(d));
   }
   return out;
 }
@@ -3613,10 +3798,9 @@ export function inspectSave(state, facts, file) {
     return { kind: 'prepared', why: 'this is the file the app prepared for you — the battle in it has not been played yet' };
   }
   const conhecidas = batalhasConhecidas(state);
-  const esperada = state.current?.bttFile && fs.existsSync(state.current.bttFile)
-    ? sha1(fs.readFileSync(state.current.bttFile)) : null;
+  const esperadas = state.current?.bttFile ? hashesDaBatalha(state.current.bttFile) : [];
   const hashes = (facts.battles || []).map((b) => b.sha1);
-  if (esperada && !hashes.includes(esperada)) {
+  if (esperadas.length && !hashes.some((h) => esperadas.includes(h))) {
     const outra = hashes.map((h) => conhecidas.get(h)).filter((n) => Number.isInteger(n)).sort((a, b) => b - a)[0];
     return {
       kind: 'other-battle',
@@ -3753,6 +3937,8 @@ function* passosDaLeitura(slug, savePath, { allowEmpty = false } = {}) {
   // And the ones who cost nothing: scratched, not gone. Shown so the player knows they are coming
   // back and does not go looking for them in the list he pays for.
   result.scratched = lightlyWounded(savePath).length;
+  // quem lidera cada unidade, e o lider nomeado que morreu leva o nome com ele (10/12)
+  readLeaders(state, savePath, result, R, trace);
   // E quem nunca pisa no mapa: a tela nao oferece reposicao de quem o inimigo nao alcanca.
   result.offMap = [...offMapCoreIds(state)];
   // QUEM ESTAVA COMPRADO NESTA BATALHA (autor, 29/10): o roster do save traz tambem as dormentes do arsenal, e o debrief
@@ -3881,6 +4067,8 @@ function readKitOut(state, savePath, transicao, R, trace) {
     } catch (e) { trace.event('gear.readFailed', { battle: n, kitOut: true, error: e.message }); }
   }
   result.named = (result.gear?.units || []).filter((u) => sfIds.has(u.coreId)).reduce((a, u) => a + u.men.length, 0);
+  // os lideres da SF, agora com nome; no kit-out nada se perde, entao nenhum nome cai (10/12)
+  readLeaders(state, savePath, result, R, trace, { fallen: false });
   state.pending = { savePath, result };
   state.stage = 'result';
   state.shopSnapshot = retratoDaLoja(state);
@@ -4628,7 +4816,7 @@ function montarResumo(state, R, killsByBattle, leadersByBattle) {
 // AS FORMACOES DA BIBLIOTECA ENTRAM NA FORCA (o Apply da batalha e, desde 21/10, o do kit-out): enxertadas no fim da
 // forca que existe (FORMATO 125), a SF no nivel da regra, a leadership sorteada, os atributos reescritos. Devolve as
 // unidades novas, que precisam de linha no roster do save da proxima entrega.
-async function recruitFormations(state, recruits, map, R, trace, note, { tag, n, anexos = [] }) {
+async function recruitFormations(state, recruits, map, R, trace, note, { tag, n, anexos = [], titulos = [], lideres = [] }) {
   if (!recruits.length && !anexos.length) return [];
   const slug = state.slug;
   await note('Bringing in the new formations');
@@ -4677,6 +4865,7 @@ async function recruitFormations(state, recruits, map, R, trace, note, { tag, n,
   // preco e `paid`; os novos sao precificados pelo exercito deles (E59) e repartem o preco do pick.
   const desde = state.picks.length;
   state.picks = [...state.picks, ...recruits];
+  writeDraftTitles(state, titulos, desde, trace);   // os titulos dados na loja a formacao que acaba de entrar (10/12)
   state.units = precificarForca(state, comNacao(state, unitDirectory(state.coreFile).map((u) => ({ ...u, role: roleOf(u.name, u.offMap, R) }))), R, { desde });
   // o anexo inserido numa formacao antiga (30/10) nasce no pick dela: preco e `paid` = o que a cotacao cobrou, na ordem
   // em que entraram (ids crescentes)
@@ -4688,6 +4877,7 @@ async function recruitFormations(state, recruits, map, R, trace, note, { tag, n,
     trace.event('force.attachedOwned', { units: inseridos.map((u, k) => ({ coreId: u.coreId, name: u.name, formation: u.formation, price: anexos[k].price })) });
   }
   state.coreUnits = state.units.length;
+  writeDraftLeaders(state, lideres, desde, trace, R);   // os lideres nomeados na loja, nas unidades que acabam de entrar
   trace.event('force.recruited', {
     formations: recruits.map((p) => ({ source: p.source, units: p.units, price: p.price })),
     units: bought.map((u) => ({ coreId: u.coreId, name: u.name, formation: u.formation })),
@@ -4767,7 +4957,7 @@ async function applyKitOut(state, body, R, trace, note = () => {}) {
   // O RESTO DA FORCA (21/10): o arsenal e a biblioteca, pelo mesmo caminho do Apply da batalha. Os homens novos nascem na
   // batalha de verdade, como todo recruta; as linhas de roster entram na entrega dela (`deliverIntoSave`).
   buyFromArsenal(state, q.buying, q.levelOf, R, trace, n);
-  const recruited = await recruitFormations(state, q.recruits, mapa, R, trace, note, { tag: `B${n}-kit`, n, anexos: q.anexos });
+  const recruited = await recruitFormations(state, q.recruits, mapa, R, trace, note, { tag: `B${n}-kit`, n, anexos: q.anexos, titulos: body.titulos || [], lideres: body.lideres || [] });
   if (!q.recruits.length && !q.anexos.length && q.buying.length && Object.keys(state.attrs || {}).length) {
     const attrFile = path.join(dirOf(slug), 'work', `core-attrs-B${n}-kit.btt`);
     fs.mkdirSync(path.dirname(attrFile), { recursive: true });
@@ -4800,7 +4990,9 @@ async function applyKitOut(state, body, R, trace, note = () => {}) {
   return state;
 }
 
-export async function applyResult(slug, { replaceIndices = [], replaceVehicles = [], purchaseCoreIds = [], buyFormations = [], purchaseXp = {}, gear = [], kit = [], abilities = [], train = [], sell = [], attachOwned = [] } = {}, note = () => {}) {
+export async function applyResult(slug, { replaceIndices = [], replaceVehicles = [], purchaseCoreIds = [], buyFormations = [], purchaseXp = {}, gear = [], kit = [], abilities = [], train = [], sell = [], attachOwned = [], titles = [], leaders = [] } = {}, note = () => {}) {
+  const titulos = checkDraftTitles(titles, Array.isArray(buyFormations) ? buyFormations.length : 0);
+  const lideres = checkDraftLeaders(leaders, Array.isArray(buyFormations) ? buyFormations.length : 0);
   const state = loadState(slug);
   const R = rules();
   if (state.stage !== 'result' || !state.pending) throw new Error('there is no result waiting to be applied');
@@ -4808,7 +5000,7 @@ export async function applyResult(slug, { replaceIndices = [], replaceVehicles =
   const trace = traceOf(slug, { battle: state.pending.result.battle });
   const { result, savePath } = state.pending;
   const n = result.battle;
-  if (result.kitOut) return applyKitOut(state, { replaceIndices, replaceVehicles, purchaseCoreIds, buyFormations, purchaseXp, gear, kit, abilities, train, sell, attachOwned }, R, trace, note);
+  if (result.kitOut) return applyKitOut(state, { replaceIndices, replaceVehicles, purchaseCoreIds, buyFormations, purchaseXp, gear, kit, abilities, train, sell, attachOwned, titulos, lideres }, R, trace, note);
 
   const q = quoteApply(state, { replaceIndices, replaceVehicles, purchaseCoreIds, buyFormations, purchaseXp, gear, kit, abilities, train, sell, attachOwned }, R, trace);
   const { income, paid, tripulacao, pedidos, salePlan, vendendo, replaceCost, dormant, buying, levelOf, purchaseCost, recruits, recruitCost, anexos, attachCost, foraDoMapa, taken, wrecks, gearPlan, kitPlan, machinesCost, tripulacaoDeVolta, abilityPlan, trainPlan, trainCost, spend } = q;
@@ -5025,7 +5217,7 @@ export async function applyResult(slug, { replaceIndices = [], replaceVehicles =
   // 3a. Formations bought from the library join the force BEFORE the battle is built. The new
   // records are GRAFTED at the end of the force that exists (FORMATO 125), so every core id the
   // campaign already knows stays on the same unit; `growCoreForce` refuses if that stops being true.
-  const recruited = await recruitFormations(state, recruits, map, R, trace, note, { tag: `B${next}`, n, anexos });
+  const recruited = await recruitFormations(state, recruits, map, R, trace, note, { tag: `B${next}`, n, anexos, titulos, lideres });
   await note('Experience and leadership');
 
   // WHAT EACH UNIT IS, written on the force before the battle is built so the battle file

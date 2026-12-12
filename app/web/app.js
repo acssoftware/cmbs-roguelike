@@ -78,7 +78,7 @@ function aoTopo() { window.scrollTo({ top: 0, behavior: 'auto' }); }
 // Must match API_LEVEL in server.mjs. The page comes off disk on every reload; the server does
 // not, so reloading the page fixes nothing when the two have drifted apart — only restarting the
 // process does, and that is what the banner says.
-const API_EXPECTED = 22;
+const API_EXPECTED = 23;
 // Two ways the running server can be out of date, and only one of them used to be caught.
 //   1. it is older than THIS PAGE — the API handshake, below;
 //   2. it is older than the FILES ON DISK — node loads a module once, so a fix written while the
@@ -877,6 +877,7 @@ function forceApi(pick) {
     nameOf: (n) => nameOf(pick, n),
     panel: renderModifiers,
     renameButton: (n, alvoNome) => botaoRenomear(pick, n, alvoNome, renderPicks, 'blk-btn ren'),
+    leaderButton: (n) => botaoLider(pick, n, renderPicks, 'blk-btn tl'),
     has: (n) => SEL.has(selId(pick, n)),
     select: (nodes, additive) => selSet(pick, nodes, additive),
     // Um clique no bloco: sozinho ele troca a selecao, com ctrl/shift ele soma. Clicar num bloco
@@ -1028,16 +1029,26 @@ function standDownRow() {
 // THE FORMATION'S OWN TITLE (06/12/2026, autor: "editar o titulo de formacoes, afinal essas nao morrem"). One
 // formation of the force singled out; written at once, like standing down — nothing is bought. The game shows it as the
 // formation line of every unit under it, and its HQ team as "<title> HQ" (FORMATO 134).
-const TITLE_RE = /^[\x21-\x7e](?:[\x20-\x7e]{0,28}[\x21-\x7e])?$/;   // the server's FORMATION_TITLE
+const TITLE_RE = /^[A-Za-z0-9.'()-](?:[A-Za-z0-9 .'()-]{0,28}[A-Za-z0-9.'()-])?$/;   // the server's FORMATION_TITLE (tools/re/nomes.mjs TITULO)
 function renameRow() {
   const alvo = selectedFormation();
   return alvo ? renameRowFor(alvo, CAMPAIGN, renderPicks) : el('span');
 }
-const TITLE_RULE = '1 to 30 plain characters: letters, digits, spaces and punctuation, no accents.';
+const TITLE_RULE = "1 to 30 characters: letters, digits, spaces and - . ' ( ) only (no accents or other symbols).";
 // Can this block take a title now? A formation of the player's force, between battles, before the next one is built.
 function podeTitular(pick, n, s = CAMPAIGN) {
-  return !!(s && s.coreFile && pick.owned && n.isFormation && n.forceKey && ['result', 'brief'].includes(s.stage));
+  return !!(s && s.coreFile && pick.owned && n.isFormation && n.forceKey && ['result', 'brief'].includes(s.stage)) || podeTitularRascunho(pick, n);
 }
+// A FORMATION PICKED BUT NOT BOUGHT YET (10/12/2026, autor: "achei que ja havia te pedido isso"): the force being raised,
+// or a library formation in the shop. The title waits in the pick (`pick.titles`, by the node's key) and goes with it to
+// the server (`titulosDe`), which writes it when the formation becomes core. Only on a formation with something taken.
+function podeTitularRascunho(pick, n) {
+  if (!NEW || !NEW.picks.includes(pick) || pick.owned || !n.isFormation) return false;
+  return leavesOf(n).some((l) => pick.keep.has(l.key)) || !!(pick.implied && pick.implied.has(n.key));
+}
+const titulosDe = (picks) => picks.flatMap((p, i) => Object.entries(p.titles || {}).map(([key, name]) => ({ pick: i, key, name })));
+// Only what the server accepts can be typed: anything else is dropped as it is typed.
+const soPermitidos = (input) => input.addEventListener('input', () => { const v = input.value.replace(/[^A-Za-z0-9 .'()-]/g, '').replace(/ {2,}/g, ' '); if (v !== input.value) input.value = v; });
 // Writes the title (empty = back to the library's name) and changes the block in place, then `redraw`: no reload, so the
 // selection and the Quartermaster's unapplied purchases stay. Returns the refusal, if any.
 async function gravarTitulo(pick, node, nome, redraw, s = CAMPAIGN) {
@@ -1045,6 +1056,12 @@ async function gravarTitulo(pick, node, nome, redraw, s = CAMPAIGN) {
   const catalogo = node.catalogName || node.name;
   if (t && !TITLE_RE.test(t)) return TITLE_RULE;
   if (t === (node.catalogName ? node.name : '') || (!node.catalogName && t === catalogo)) { redraw(); return null; }
+  if (!pick.owned) {                      // the draft: kept in the pick, written by the Raise or the Apply
+    pick.titles = pick.titles || {};
+    if (t) { pick.titles[node.key] = t; node.catalogName = catalogo; node.name = t; } else { delete pick.titles[node.key]; node.name = catalogo; delete node.catalogName; }
+    redraw();
+    return null;
+  }
   try {
     const st = await api('POST', `/api/campaigns/${encodeURIComponent(s.slug)}/formation-name`, { key: node.forceKey, name: t });
     s.formationNames = st.formationNames || {};
@@ -1059,7 +1076,7 @@ async function gravarTitulo(pick, node, nome, redraw, s = CAMPAIGN) {
 // ✕ lets go, ↺ gives back the library's name. `alvo` is the element holding the name; `cls` the button's class.
 function botaoRenomear(pick, n, alvo, redraw, cls = 'linky lren') {
   if (!podeTitular(pick, n)) return null;
-  const botao = el('button', { class: cls, title: 'Give this formation your own title (shown in the game from the next battle)' }, 'rename');
+  const botao = el('button', { class: cls, title: pick.owned ? 'Give this formation your own title (shown in the game from the next battle)' : 'Give this formation your own title: kept with this pick, written when you raise the force or Apply' }, 'rename');
   botao.addEventListener('click', (ev) => { ev.stopPropagation(); editarTitulo(pick, n, alvo, botao, redraw); });
   return botao;
 }
@@ -1074,6 +1091,7 @@ function editarTitulo(pick, n, alvo, botao, redraw) {
   };
   const mini = (txt, title, fn) => el('button', { class: 'title-btn', title, onclick: (ev) => { ev.stopPropagation(); fn(); } }, txt);
   input.addEventListener('input', () => input.setCustomValidity(''));
+  soPermitidos(input);
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Enter') { e.preventDefault(); gravar(input.value); } else if (e.key === 'Escape') { e.preventDefault(); sair(); }
@@ -1087,6 +1105,85 @@ function editarTitulo(pick, n, alvo, botao, redraw) {
   input.focus();
   input.select();
 }
+// THE TEAM LEADER'S NAME (10/12/2026, FORMATO 134.4, autor: "renomear team leaders das unidades ... apenas para
+// esquadroes de infantaria e tanques por enquanto"). Beside every eligible unit (rules.leaderNames.roles): "add TL name",
+// or "TL <name>" once given. A unit of the force writes at once (`/leader-name`); a unit picked but not bought yet keeps
+// the name in its pick (`pick.leaderNames`, by key) and `lideresDe` sends it with the Raise or the Apply. One word, as
+// the game's roster reads surnames: the field drops anything else as it is typed.
+const LEADER_RE = /^[A-Za-z][A-Za-z'-]{2,23}$/;
+const LEADER_RESERVED = /^(Situation|Mission|Friendly|Enemy|Plan|Notes)/;   // the roster reader skips these (tools/re/roster.mjs)
+const LEADER_RULE = 'One word, 3 to 24 letters (an apostrophe or a hyphen may join them). No spaces, digits or accents.';
+function podeNomearLider(pick, n) {
+  const L = STATUS && STATUS.rules && STATUS.rules.leaderNames;
+  if (!L || L.on === false || n.isFormation) return false;
+  if (pick.owned) {
+    const s = CAMPAIGN;
+    if (!s || !s.coreFile || !['result', 'brief'].includes(s.stage) || n.coreId === null || n.coreId === undefined || n.sold) return false;
+    const u = (s.units || []).find((x) => x.coreId === n.coreId);
+    return !!u && (L.roles || []).includes(u.role);
+  }
+  if (!NEW || !NEW.picks.includes(pick) || !pick.keep.has(n.key)) return false;
+  return (L.roles || []).includes(n.role);
+}
+function liderDe(pick, n) {
+  if (pick.owned) { const s = CAMPAIGN || {}; return { dado: s.leaderNames?.[n.coreId]?.name || null, lido: s.leaders?.[n.coreId] || null, caiu: s.leaderFallen?.[n.coreId] || null }; }
+  return { dado: pick.leaderNames?.[n.key] || null, lido: null, caiu: null };
+}
+async function gravarLider(pick, n, nome, redraw) {
+  const t = String(nome || '').trim();
+  if (t && !(LEADER_RE.test(t) && !LEADER_RESERVED.test(t))) return LEADER_RULE;
+  if (!pick.owned) {
+    pick.leaderNames = pick.leaderNames || {};
+    if (t) pick.leaderNames[n.key] = t; else delete pick.leaderNames[n.key];
+    redraw();
+    return null;
+  }
+  try {
+    const s = CAMPAIGN;
+    const st = await api('POST', `/api/campaigns/${encodeURIComponent(s.slug)}/leader-name`, { coreId: n.coreId, name: t });
+    s.leaderNames = st.leaderNames || {}; s.leaderFallen = st.leaderFallen || {};
+    redraw();
+    return null;
+  } catch (e) { if (!e.handled) return e.message; return null; }
+}
+function botaoLider(pick, n, redraw, cls = 'linky ltl') {
+  if (!podeNomearLider(pick, n)) return null;
+  const { dado, lido, caiu } = liderDe(pick, n);
+  const caixa = el('span', { class: 'tl-box' });
+  const dica = dado ? `Team leader: ${dado}. Click to change it`
+    : lido ? `The game's leader now: ${lido}. Give him your own name`
+      : pick.owned ? 'Name the man who leads this unit' : 'Name the man who will lead this unit: kept with this pick, written when you raise the force or Apply';
+  const b = el('button', { class: cls + (dado ? ' named' : ''), title: dica }, dado ? `TL ${dado}` : 'add TL name');
+  b.addEventListener('click', (ev) => { ev.stopPropagation(); editarLider(pick, n, caixa, redraw); });
+  caixa.append(b);
+  if (caiu) caixa.append(el('span', { class: 'lchip bad', title: `${caiu.name} was killed in battle ${caiu.battle}. The man who leads the unit now has no name of yours` }, `${caiu.name} KIA`));
+  return caixa;
+}
+function editarLider(pick, n, caixa, redraw) {
+  const { dado, lido } = liderDe(pick, n);
+  const antes = [...caixa.childNodes];
+  const input = el('input', { class: 'title-inline tl-inline', type: 'text', maxlength: '24', value: dado || '', placeholder: lido || 'Surname', spellcheck: 'false', title: LEADER_RULE });
+  const sair = () => caixa.replaceChildren(...antes);
+  const gravar = async (nome) => {
+    const erro = await gravarLider(pick, n, nome, redraw);
+    if (erro) { input.setCustomValidity(erro); input.reportValidity(); input.focus(); }
+  };
+  const mini = (txt, title, fn) => el('button', { class: 'title-btn', title, onclick: (ev) => { ev.stopPropagation(); fn(); } }, txt);
+  input.addEventListener('input', () => { input.setCustomValidity(''); const v = input.value.replace(/[^A-Za-z'-]/g, ''); if (v !== input.value) input.value = v; });
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); gravar(input.value); } else if (e.key === 'Escape') { e.preventDefault(); sair(); }
+  });
+  for (const ev of ['click', 'mousedown', 'dblclick']) input.addEventListener(ev, (e) => e.stopPropagation());
+  caixa.replaceChildren(el('span', { class: 'title-edit' }, el('span', { class: 'tl-pre' }, 'TL'), input,
+    mini('✓', 'Write the name', () => gravar(input.value)),
+    mini('✕', 'Leave it as it was', sair),
+    dado ? mini('↺', 'Take the name away', () => gravar('')) : null));
+  input.focus();
+  input.select();
+}
+const lideresDe = (picks) => picks.flatMap((p, i) => Object.entries(p.leaderNames || {}).map(([key, name]) => ({ pick: i, key, name })));
+
 // The same control for a formation chosen anywhere: the Quartermaster's Modifiers panel, or the read-only force screen
 // before battle 1 (09/12/2026, autor: "voce deu a opcao de renomear no quartermaster inicial de campanha tambem?").
 function renameRowFor({ pick, node }, s, redraw) {
@@ -1095,6 +1192,7 @@ function renameRowFor({ pick, node }, s, redraw) {
   const catalogo = node.catalogName || node.name;
   const input = el('input', { class: 'mods-title', type: 'text', maxlength: '30', value: atual, placeholder: catalogo, spellcheck: 'false' });
   const aviso = el('span', { class: 'hint' });
+  soPermitidos(input);
   const gravar = async (nome) => {
     const erro = await gravarTitulo(pick, node, nome, redraw, s);
     if (erro) aviso.textContent = erro;
@@ -2006,7 +2104,7 @@ function linhaDaLista(pick, n, fundo, idx, modo, parts, linhas) {
     ? el('button', { class: 'ltog', title: aberto ? 'Fold' : 'Open', onclick: (ev) => { ev.stopPropagation(); aberto ? pick.open.delete(n.key) : pick.open.add(n.key); modo.redraw(); } }, aberto ? '▾' : '▸')
     : el('span', { class: 'ltog none' });
   const lnm = el('span', { class: 'lnm' }, modo.name(pick, n));
-  const nome = el('td', { class: 'lname', style: `padding-left:${6 + fundo * 18}px` }, toggle, lnm, botaoRenomear(pick, n, lnm, modo.redraw), ...chips);
+  const nome = el('td', { class: 'lname', style: `padding-left:${6 + fundo * 18}px` }, toggle, lnm, botaoRenomear(pick, n, lnm, modo.redraw), ...chips, n.isFormation ? null : botaoLider(pick, n, modo.redraw));
   const unidades = el('td', { class: 'lunits' }, n.isFormation ? `${tomadas} / ${folhas.length}` : `${ativa ? 1 : 0} / 1`);
   const custo = custoDaLinha(pick, n, modo, folhas);
   const acoes = el('td', { class: 'lacts' });
@@ -3520,7 +3618,7 @@ async function raiseForceUI(s) {
   const c = $('#raise-error');
   if (c) c.hidden = true;
   try {
-    const { job } = await api('POST', `/api/campaigns/${encodeURIComponent(s.slug)}/force`, { picks: NEW.picks.map(pickPayload) });
+    const { job } = await api('POST', `/api/campaigns/${encodeURIComponent(s.slug)}/force`, { picks: NEW.picks.map(pickPayload), titles: titulosDe(NEW.picks), leaders: lideresDe(NEW.picks) });
     const st = await watchJob(job, 'Raising the force');
     NEW = null;
     await loadStatus();
@@ -3581,6 +3679,7 @@ async function renderForceView(s, body) {
           has: (n) => RO_SEL.has(selId(pick, n)),
           click: (n) => { const id = selId(pick, n); RO_SEL = RO_SEL.size === 1 && RO_SEL.has(id) ? new Set() : new Set([id]); desenharVista(); },
           renameButton: (n, alvoNome) => botaoRenomear(pick, n, alvoNome, desenharVista, 'blk-btn ren'),
+          leaderButton: (n) => botaoLider(pick, n, desenharVista, 'blk-btn tl'),
         } : undefined;
         const desenhar = () => card.replaceChildren(card.firstChild, renderCanvas(pick, desenhar, (n) => n.price || 0, { readOnly: true, force: escolhe }));
         desenhar();
@@ -4803,6 +4902,7 @@ async function renderShop(s, body) {
       source: p.formation.file, nation: p.formation.nation, points: p.formation.points, keep: [...p.keep], xp: p.xp, extras: p.formation.sf ? [] : extrasPayload(p), swaps: p.formation.sf ? [] : p.swaps || [], sf: !!p.formation.sf,
     })),
     purchaseXp: boughtXp(), gear: armsPayload(), kit: kitPayload(), abilities: [...chosenAbilities], train: [...chosenTrain], sell: [...SELLING.keys()],
+    titles: titulosDe(recruits()), leaders: lideresDe(recruits()),
     attachOwned: (NEW && NEW.picks ? NEW.picks : []).filter((p) => p.owned).flatMap((p) => (p.extras || []).map((e) => ({ pick: p.index, key: e.key, tipo: e.tipo, type: e.type }))),
   });
 

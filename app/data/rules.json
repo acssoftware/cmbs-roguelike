@@ -1000,6 +1000,11 @@
   "counter": { "Light": 1, "Medium": 2, "Strong": 3 },
   "own": { "Light": 1, "Medium": 2, "Strong": 3 }
  },
+ "leaderNames": {
+  "note": "10/12/2026 (autor): o jogador da o sobrenome do team leader das unidades destes papeis (FORMATO 134.4). Unidade ainda sem homens no roster: o nome vai no no da unidade no arquivo final da batalha e o jogo o usa para o lider que cria; com homens, no roster do save entregue. Lider morto (estado 3) ao ler o resultado: o nome sai e a tela avisa; a reposicao comprada volta com o sobrenome do caido ate o jogador dar outro.",
+  "on": true,
+  "roles": ["infantry", "tank"]
+ },
  "formations": {
   "typesNote": "The library is shown in a table with a Type column (autor, 27/09). The first rule whose pattern matches the formation name wins; Special Forces comes from the list below, before these. A name that matches nothing is 'Other' — the tests require there be none.",
   "types": [

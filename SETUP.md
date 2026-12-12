@@ -200,8 +200,15 @@ The campaign screen tells you what to do, in order:
      Enter (Esc lets go, ↺ gives back the game's name); selecting it and using the **Modifiers**
      panel does the same. From the next battle the game shows it as the
      formation line of every unit under it, and its HQ team as "<title> HQ". It costs nothing,
-     plain characters only (no accents), up to 30 — the game's panel cuts at about 24. The same
-     works before battle 1: once the force is raised, the force screen has the same rename button.
+     letters, digits, spaces and - . ' ( ) only, up to 30 — the game's panel cuts at about 24. The same
+     button is on the force screen before battle 1, and on formations you are about to raise or recruit:
+     the title waits with the pick and is written when you raise the force or Apply.
+   - **Your own name for a team leader.** Infantry squads, sections and teams (special forces
+     included) and tanks have an **add TL name** button beside them, in the list and on their
+     block. Type a surname and press Enter: one word, 3 to 24 letters (an apostrophe or a hyphen may
+     join them). From the next battle the game shows the man who leads the unit by that name. If he
+     is killed, the name goes with him: the unit is shown as `<name> KIA` and you can name the next
+     leader (a replacement you buy comes back with the fallen man's surname until you do).
 6. **Apply.** The app builds the next battle, writes it *into the very save the game just made*,
    and hands you a new save file to load. Back to step 2, except you load that save instead of
    starting the campaign.

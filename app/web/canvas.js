@@ -410,7 +410,7 @@ function renderCanvas(pick, onChange, priceOf, { onRemove, hurt, onHeal, lost, o
     // e sem isso o veiculo avulso era a unica coisa no grafico que nao dava para selecionar.
     if (force && force.click) {
       el.addEventListener('click', (ev) => {
-        if (ev.target.closest('.blk-btn, .blk-xp-sel, .title-edit')) return;
+        if (ev.target.closest('.blk-btn, .blk-xp-sel, .title-edit, .tl-box')) return;
         force.click(n, ev.ctrlKey || ev.metaKey || ev.shiftKey);
       });
     }
@@ -457,6 +457,18 @@ function renderCanvas(pick, onChange, priceOf, { onRemove, hurt, onHeal, lost, o
     // not the file's structure.
     const para = pick.attachedTo && pick.attachedTo[n.key];
     where.textContent = para ? `attached to ${para}` : (above.length ? above[0] : '');
+    // The team leader's name (10/12/2026): "add TL name" / "TL Koval" at the end of this line, on the units that take one.
+    if (force && force.leaderButton && !n.isFormation) {
+      const tl = force.leaderButton(n);
+      if (tl) {
+        const txt = document.createElement('span');
+        txt.className = 'blk-where-t';
+        txt.textContent = where.textContent;
+        where.textContent = '';
+        where.classList.add('has-tl');
+        where.append(txt, tl);
+      }
+    }
 
     const meta = document.createElement('div');
     meta.className = 'blk-meta';

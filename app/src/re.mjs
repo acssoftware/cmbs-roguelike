@@ -139,7 +139,13 @@ export const contentEnd = core.fimDoConteudo;                // where a record's
 // A formation's own title (FORMATO 134.3, 06/12/2026): written into every battle's copy of the core, never the core itself
 export const writeFormationNames = nomes.escreverNomes;      // (in, out, { coreId: title | '' })
 export const readFormationNames = nomes.lerNomes;            // { coreId: title }, read by structure
-export const FORMATION_TITLE = nomes.TITULO;                 // printable ASCII, 1..30, no space at the ends
+export const FORMATION_TITLE = nomes.TITULO;                 // letters, digits, space and - . ' ( ), 1..30, no space at the ends
+// The team leader's surname (FORMATO 134.4, 10/12/2026): on the unit's node in the battle's FINAL file (a unit with no men
+// yet), or on the leader's line in the save's roster (a unit with men). One word, 3..24, letters, apostrophe and hyphen.
+export const writeUnitNames = nomes.escreverNomesDeUnidade;   // (in, out, { coreId: surname | '' }) -> { escritos, ausentes }
+export const readUnitNames = nomes.lerNomesDeUnidade;         // { coreId: surname }, read by structure
+export const leaderNameValid = nomes.sobrenomeValido;
+export const LEADER_NAME = nomes.SOBRENOME;
 export const walkBtt = estrutura.percorrer;                  // the whole .btt walked by its declared counts (134)
 export const bttNodes = estrutura.nos;
 export const coreUnits = rosterCam.unidadesDoCore;           // core ids of a core force
@@ -153,6 +159,8 @@ export const readCampaignPercentages = cam.lerPercentuais;    // refit/repair/re
 export const writeCampaignPercentages = cam.escreverPercentuais;
 export const readRoster = roster.lerRoster;                  // AAR + per-man state of a save
 export const readRosterTails = roster.caudasDoRoster;        // inventory and who leads (113.1)
+export const renameSoldiers = roster.renomearSoldados;          // (save, out, Map index -> surname), checked man by man
+export const leaderOfUnit = roster.liderDaUnidade;              // (unit of readRoster, tails) -> the man who leads now
 export const readAmmoVector = roster.paiolDe;                // where the ammo vector is in a man's record (113.6, E60)
 export const readGrenades = roster.granadasDe;               // grenades are NOT in the ammo vector (113.7, E67)
 export const restoreGrenades = roster.reporGranadas;         // and putting them back grows the record 3 bytes each (E69)

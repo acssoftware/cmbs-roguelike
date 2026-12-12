@@ -126,8 +126,17 @@ where it is while a campaign is in progress, because the campaign records the pa
    vehicle marks and the units taken out of the force, and nothing from an earlier battle. Three
    things to spend credits on:
    - **Replacements**: a man who is down goes back on his feet.
+   - **A team leader's name** (free; `add TL name` beside the units of the roles in `rules.leaderNames`, infantry and
+     tank; one word, the roster's own surname rule): kept in `state.leaderNames` by core id (`renameLeader`, or
+     `leaders: [{ pick, key, name }]` with the raise or the Apply for a unit not bought yet). Handed over last: on the
+     leader's line of the delivered save's roster when the unit has men (`renameLeadersInRoster`), on the unit's node
+     in the battle's final file when it has none (`withLeaderNames`, the game gives it to the leader it creates). A
+     named leader found dead when the result is read loses the name (`readLeaders`, `state.leaderFallen`);
+     `state.leaders` is who leads each unit in the last save read (FORMATO 134.4).
    - **A formation's own title** (free; the rename button beside the name in the list and on the chart block, or the
-     Modifiers panel; written at once like standing down, the block changed in place without a reload): kept in
+     Modifiers panel; written at once like standing down, the block changed in place without a reload; on a formation
+     not bought yet it waits in the pick, `titles: [{ pick, key, name }]` goes with the raise or the Apply and
+     `writeDraftTitles` writes it once the formation is core; letters, digits, space and - . ' ( ) only): kept in
      `state.formationNames` by the formation's core id and written only into each battle's copy of the
      core (`coreForBattle` → `tools/re/nomes.mjs`), never into `core-force.btt`; `buildBattle` reads it
      back by structure (FORMATO 134.3). Reset takes it back.

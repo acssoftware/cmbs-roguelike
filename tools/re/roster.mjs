@@ -883,6 +883,55 @@ export function escreverBytesDoHomem(caminho, saida, porHomem) {
   return { homens: feitos.length, detalhe: feitos };
 }
 
+// O SOBRENOME DO SOLDADO (FORMATO 134.1 e 134.4, 10/12/2026). Mora no bloco expandido como `u16 len | Sobrenome | u8
+// estado | cauda` e pode virar outro de qualquer tamanho: o bloco e remontado e recodificado, como no `crescerRoster`;
+// nenhum tamanho interno do roster depende dele (provado em jogo na ZZ NOMES: lider de esquadra, comandante de veiculo
+// e soldado comum, e o jogo leva o nome adiante). `porIndice`: Map | { indice: 'Koval' } — o indice da lista plana de
+// `soldadosDoBloco`. O nome precisa ser lido de volta por este mesmo leitor: NOME, 3 letras ou mais, fora dos RESERVADOS.
+export function renomearSoldados(caminho, saida, porIndice) {
+  const pedidos = porIndice instanceof Map ? porIndice : new Map(Object.entries(porIndice || {}).map(([k, v]) => [Number(k), v]));
+  const loc = localizarRoster(caminho);
+  const { exp, esc } = expandirBloco(loc.lz);
+  const sold = soldadosDoBloco(exp);
+  for (const [i, nome] of pedidos) {
+    if (!sold[i]) throw new Error(`nao ha soldado no indice ${i} (o roster tem ${sold.length})`);
+    if (!(NOME.test(nome) && nome.length >= 3 && !RESERVADOS.test(nome))) throw new Error(`sobrenome que o roster nao le de volta: "${nome}"`);
+  }
+  const alvos = [...pedidos].filter(([i, nome]) => sold[i].nome !== nome).sort((a, b) => sold[a[0]].o - sold[b[0]].o);
+  if (!alvos.length) { fs.copyFileSync(caminho, saida); return { homens: 0, detalhe: [] }; }
+  const partes = []; let pos = 0; const feitos = [];
+  for (const [i, nome] of alvos) {
+    const s = sold[i]; const txt = Buffer.from(nome, 'latin1'); const l = Buffer.alloc(2); l.writeUInt16LE(txt.length);
+    partes.push(exp.subarray(pos, s.o - 2), l, txt);
+    pos = s.o + s.nome.length;
+    feitos.push({ indice: i, de: s.nome, para: nome });
+  }
+  partes.push(exp.subarray(pos));
+  const comp = comprimirLiterais(codificarComoJogo(Buffer.concat(partes), esc));
+  const t4 = Buffer.alloc(4); t4.writeUInt32LE(comp.length);
+  const b = loc.anatomia.b;
+  fs.writeFileSync(saida, Buffer.concat([b.subarray(0, loc.pos), t4, comp, b.subarray(loc.pos + 4 + loc.tam)]));
+  // conferencia: os mesmos homens, os mesmos estados e caudas byte a byte, so os nomes pedidos mudaram
+  const antes = caudasDoRoster(caminho), depois = caudasDoRoster(saida);
+  if (antes.length !== depois.length) throw new Error(`a troca de nome mudou o numero de homens: ${antes.length} -> ${depois.length}`);
+  const quer = new Map(alvos);
+  antes.forEach((x, i) => {
+    const y = depois[i];
+    if (y.nome !== (quer.get(i) ?? x.nome) || y.estado !== x.estado || !Buffer.from(y.cauda).equals(Buffer.from(x.cauda))) throw new Error(`${x.nome} (indice ${i}): a troca de nome mudou mais do que o nome`);
+  });
+  return { homens: feitos.length, detalhe: feitos };
+}
+
+// QUEM LIDERA A UNIDADE agora: entre os homens de pe (estado 0 ou 1), o que tem a marca de chefe da unidade (0xc0),
+// depois o que lidera (0x80), depois o primeiro da lista. `u`: uma unidade de `lerRoster`; `caudas`: `caudasDoRoster`
+// do mesmo save. Null sem ninguem de pe (com `soVivos: false`, entre todos).
+export function liderDaUnidade(u, caudas, { soVivos = true } = {}) {
+  const homens = (u?.soldados || []).filter((s) => !soVivos || s.estado <= 1);
+  if (!homens.length) return null;
+  const marca = (s) => (caudas[s.indice]?.chefeDaUnidade ? 0 : caudas[s.indice]?.lidera ? 1 : 2);
+  return homens.slice().sort((a, b) => marca(a) - marca(b) || a.indice - b.indice)[0];
+}
+
 // CRESCER O ROSTER: unidades core que nao existiam quando a campanha comecou (secao 112.8).
 //
 // Provado em jogo pelo E14A. A lista de unidades do save e a mesma da 111.18 — `u32 QUANTAS` quatro

@@ -833,3 +833,17 @@ h3.ability-group { margin-top: 22px; padding-top: 10px; border-top: 1px solid va
 .blk-name-t .title-edit input.title-inline { width: auto; }
 .title-btn { flex: none; background: #2b3322; border: 1px solid #4b553c; color: #dde2d2; border-radius: 2px; padding: 0 5px; font-size: 12px; line-height: 1.5; cursor: pointer; }
 .title-btn:hover { color: var(--accent); background: #3d4830; }
+/* The team leader's name (10/12/2026): "add TL name" / "TL Koval" beside a unit, and its field. */
+.force-list .ltl { margin-left: 8px; font-size: 11px; padding: 0 4px; opacity: .7; }
+.force-list .ltl.named { opacity: 1; color: var(--accent); }
+.force-list .ltl:hover { opacity: 1; }
+.tl-box { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
+.tl-box .lchip.bad { margin-left: 2px; }
+.tl-pre { font-size: 11px; color: #9aa48c; }
+.title-edit input.tl-inline { width: 120px; }
+.blk-where.has-tl { display: flex; align-items: center; gap: 4px; }
+.blk-where-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blk-where .tl-box { flex: none; }
+.blk-where .blk-btn.tl { flex: none; border: 1px solid #4b553c; border-radius: 2px; padding: 0 4px; font-size: 10px; line-height: 1.5; }
+.blk-where .blk-btn.tl.named { color: var(--accent); }
+.blk-where .title-edit input.tl-inline { width: 80px; }
