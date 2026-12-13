@@ -2875,9 +2875,24 @@ export function writeDraftTitles(state, titulos, base, trace) {
 // when the result is read) takes his name with him (`readLeaders`): the unit is shown unnamed and the player may name
 // the next one. `state.leaders` is who leads each eligible unit in the last save read, for the screen.
 const LEADER_RULE = "a team leader's name is one word of 3 to 24 letters (an apostrophe or a hyphen may join them): no spaces, no accents, no digits";
+// 13/12 (autor: "toda unidade de infantaria, seja squad, team, hq, etc. Inclua times suporte como atgm, recoiless rifle,
+// machine gun"): besides the roles in `leaderNames.roles` (the tanks), every unit ON FOOT — on the map, a role outside
+// `notOnFoot`, not a vehicle by name (`replacement.vehicleNames`) nor by the type table (tab 5). The same yardstick as
+// `isMachine`, turned around; the page mirrors it (app.js aPe).
+export function onFootUnit(u, R = rules()) {
+  if (!u || u.offMap) return false;
+  const fora = new Set(R.leaderNames?.notOnFoot || []);
+  // a role off the list still counts as people when the name says Squad/Team/Section (machineExcludes, the isMachine
+  // bridge): the Antitank Gun Team is men; the 2S19 howitzer battery is not
+  const gente = R.replacement?.machineExcludes ? new RegExp(R.replacement.machineExcludes, 'i').test(String(u.name || '')) : false;
+  if (fora.has(u.role) && !gente) return false;
+  if (R.replacement?.vehicleNames && new RegExp(R.replacement.vehicleNames, 'i').test(String(u.name || ''))) return false;
+  return !(Array.isArray(u.type) && Number(u.type[1]) === 5);
+}
 export function leaderNameEligible(u, R = rules()) {
   const L = R.leaderNames;
-  return !!(u && L && L.on !== false && (L.roles || []).includes(u.role));
+  if (!u || !L || L.on === false) return false;
+  return (L.roles || []).includes(u.role) || (L.onFoot === true && onFootUnit(u, R));
 }
 export function renameLeader(slug, { coreId, name } = {}) {
   const state = loadState(slug); const R = rules();
@@ -2886,7 +2901,7 @@ export function renameLeader(slug, { coreId, name } = {}) {
   const id = Number(coreId);
   const u = (state.units || []).find((x) => x.coreId === id);
   if (!u) throw new Error(`there is no unit ${coreId} in this force`);
-  if (!leaderNameEligible(u, R)) throw new Error(`${u.name}: for now only ${(R.leaderNames?.roles || []).join(' and ')} units take a team leader's name`);
+  if (!leaderNameEligible(u, R)) throw new Error(`${u.name}: only units on foot and tanks take a team leader's name`);
   const nome = String(name ?? '').trim();
   if (nome && !leaderNameValid(nome)) throw new Error(LEADER_RULE);
   const names = { ...(state.leaderNames || {}) };

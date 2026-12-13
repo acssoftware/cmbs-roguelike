@@ -126,8 +126,8 @@ where it is while a campaign is in progress, because the campaign records the pa
    vehicle marks and the units taken out of the force, and nothing from an earlier battle. Three
    things to spend credits on:
    - **Replacements**: a man who is down goes back on his feet.
-   - **A team leader's name** (free; `add TL name` beside the units of the roles in `rules.leaderNames`, infantry and
-     tank; one word, the roster's own surname rule): kept in `state.leaderNames` by core id (`renameLeader`, or
+   - **A team leader's name** (free; `add TL name` beside every unit on foot and the roles in `rules.leaderNames` (the
+     tanks), `onFootUnit`; one word, the roster's own surname rule): kept in `state.leaderNames` by core id (`renameLeader`, or
      `leaders: [{ pick, key, name }]` with the raise or the Apply for a unit not bought yet). Handed over last: on the
      leader's line of the delivered save's roster when the unit has men (`renameLeadersInRoster`), on the unit's node
      in the battle's final file when it has none (`withLeaderNames`, the game gives it to the leader it creates). A

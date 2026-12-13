@@ -7801,17 +7801,32 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
       if (!kit.leaderNames[47]) m265.push('no kit-out o nome caiu');
       visto265 = `lider da 11 ${l11.nome} vira Wolfhound-Smith; Herasymenko (47, morto) perde o nome; idempotente`;
     } catch (e) { m265.push('excecao: ' + String(e.message).slice(0, 200)); }
+    const web266pre = () => fs.readFileSync(path.join(import.meta.dirname, 'web', 'app.js'), 'utf8');
     // 266 a campanha: grava, apaga, recusa papel e nome; o rascunho pela chave; o Reset devolve; pagina e rota
     try {
-      const comPapel = st.units.map((u, k) => ({ ...u, role: k === 1 ? 'infantry' : 'hq' }));
+      // 13/12: o HQ a pe tambem e elegivel; o inelegivel agora e um veiculo (BMP, aba 5)
+      const comPapel = st.units.map((u, k) => (k === 1 ? { ...u, role: 'infantry', name: 'Rifle Squad', type: [1, 0], offMap: false }
+        : { ...u, role: 'ifv', name: 'BMP-2M', type: [2, 5], offMap: false }));
       const inf = comPapel[1], hq = comPapel[0];
       C.saveState({ ...st, units: comPapel, stage: 'brief' });
       const RR = C.rules();
-      const ok266 = !!RR.leaderNames && (RR.leaderNames.roles || []).includes('infantry') && (RR.leaderNames.roles || []).includes('tank');
+      const ok266 = !!RR.leaderNames && (RR.leaderNames.roles || []).includes('tank') && RR.leaderNames.onFoot === true;
       if (!ok266) m266.push(`rules.leaderNames: ${JSON.stringify(RR.leaderNames)}`);
+      // quem e elegivel (13/12, autor: toda unidade de infantaria e os times de suporte; tanques seguem)
+      const un = (name, role, tab = 0, offMap = false) => ({ name, role, type: [1, tab], offMap });
+      const sim266 = [un('Machinegun Team (PKM)', 'mg'), un('ATGM Team (AT-14)', 'atgm'), un('Recoilless Team (SPG-9)', 'infantry'),
+        un('Antitank Gun Team (MT-12 Antitank Gun)', 'artillery'), un('Forward Observer Team', 'support', 7), un('Headquarters', 'hq'),
+        un('Team (Stinger)', 'manpads'), un('2 x 81mm Mortar (M252A1)', 'mortar', 0), un('Sniper Team', 'sniper'), un('T-90AM', 'tank', 5)];
+      const nao266 = [un('Mortar Carrier (2S24)', 'mortar', 5), un('ATGM Vehicle (M1167 HMMWV)', 'atgm', 5), un('BMP-2M', 'ifv'),
+        un('Ural-4320 Truck', 'truck'), un('Fire Support Team', 'artillery_off', 0, true), un('Orlan-10', 'drone'), un('Target Reference Point', 'trp'),
+        un('Multipurpose Vehicle (M1152 HMMWV (Heavy Mortar))', 'mortar'), un('3 x 152mm Howitzer (2S19M2)', 'artillery'),
+        un('3 x 155mm Howitzer (M777A2)', 'artillery')];
+      for (const u of sim266) if (!C.leaderNameEligible(u, RR)) m266.push(`${u.name} deveria ser elegivel`);
+      for (const u of nao266) if (C.leaderNameEligible(u, RR)) m266.push(`${u.name} nao deveria ser elegivel`);
+      if (!web266pre().includes('function aPe(u)') || !web266pre().includes('notOnFoot') || !web266pre().includes('vehicleNames')) m266.push('a pagina sem a regra a pe');
       let s2 = C.renameLeader(slug, { coreId: inf.coreId, name: ' Koval ' });
       if (s2.leaderNames?.[inf.coreId]?.name !== 'Koval') m266.push(`gravado ${JSON.stringify(s2.leaderNames)}`);
-      if (!recusa(() => C.renameLeader(slug, { coreId: hq.coreId, name: 'Koval' }))) m266.push('papel hq aceitou');
+      if (!recusa(() => C.renameLeader(slug, { coreId: hq.coreId, name: 'Koval' }))) m266.push('veiculo (BMP) aceitou');
       if (!recusa(() => C.renameLeader(slug, { coreId: inf.coreId, name: 'Van Damme' }))) m266.push('nome com espaco aceitou');
       if (!recusa(() => C.renameLeader(slug, { coreId: 999999, name: 'Koval' }))) m266.push('unidade inexistente aceitou');
       s2 = C.renameLeader(slug, { coreId: inf.coreId, name: '' });
@@ -7828,7 +7843,7 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
       if (!web266.includes('leaderButton: (n) => botaoLider(pick, n, renderPicks')) m266.push('o grafico da loja sem o botao do lider');
       const cv266 = fs.readFileSync(path.join(import.meta.dirname, 'web', 'canvas.js'), 'utf8');
       if (!cv266.includes('force.leaderButton(n)')) m266.push('o bloco do canvas sem o botao do lider');
-      visto266 = `Koval no core ${inf.coreId}, apagado; hq, espaco e unidade inexistente recusados; rascunho so na unidade elegivel`;
+      visto266 = `${sim266.length} a pe/tanque elegiveis e ${nao266.length} veiculos/fora do mapa nao; Koval no core ${inf.coreId}, apagado; BMP, espaco e unidade inexistente recusados; rascunho so na unidade elegivel`;
       C.saveState(st);
     } catch (e) { m266.push('excecao: ' + String(e.message).slice(0, 200)); }
     st.stage = 'play'; C.saveState(st);

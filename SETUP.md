@@ -203,8 +203,9 @@ The campaign screen tells you what to do, in order:
      letters, digits, spaces and - . ' ( ) only, up to 30 — the game's panel cuts at about 24. The same
      button is on the force screen before battle 1, and on formations you are about to raise or recruit:
      the title waits with the pick and is written when you raise the force or Apply.
-   - **Your own name for a team leader.** Infantry squads, sections and teams (special forces
-     included) and tanks have an **add TL name** button beside them, in the list and on their
+   - **Your own name for a team leader.** Every unit on foot (squads, HQ, machine gun, ATGM,
+     recoilless, mortar and sniper teams, forward observers, special forces included) and tanks
+     have an **add TL name** button beside them, in the list and on their
      block. Type a surname and press Enter: one word, 3 to 24 letters (an apostrophe or a hyphen may
      join them). From the next battle the game shows the man who leads the unit by that name. If he
      is killed, the name goes with him: the unit is shown as `<name> KIA` and you can name the next

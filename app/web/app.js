@@ -1113,6 +1113,22 @@ function editarTitulo(pick, n, alvo, botao, redraw) {
 const LEADER_RE = /^[A-Za-z][A-Za-z'-]{2,23}$/;
 const LEADER_RESERVED = /^(Situation|Mission|Friendly|Enemy|Plan|Notes)/;   // the roster reader skips these (tools/re/roster.mjs)
 const LEADER_RULE = 'One word, 3 to 24 letters (an apostrophe or a hyphen may join them). No spaces, digits or accents.';
+// 13/12 (autor): every unit on foot besides the roles in leaderNames.roles — the same test as campaign.onFootUnit:
+// on the map, a role outside notOnFoot, not a vehicle by name (replacement.vehicleNames) nor by the type table (tab 5).
+function aPe(u) {
+  const R = (STATUS && STATUS.rules) || {};
+  const L = R.leaderNames || {};
+  if (!u || u.offMap) return false;
+  const me = R.replacement && R.replacement.machineExcludes;
+  if ((L.notOnFoot || []).includes(u.role) && !(me && new RegExp(me, 'i').test(String(u.name || '')))) return false;
+  const vn = R.replacement && R.replacement.vehicleNames;
+  if (vn && new RegExp(vn, 'i').test(String(u.name || ''))) return false;
+  return !(Array.isArray(u.type) && Number(u.type[1]) === 5);
+}
+function liderElegivel(u) {
+  const L = STATUS && STATUS.rules && STATUS.rules.leaderNames;
+  return !!(u && L && L.on !== false && ((L.roles || []).includes(u.role) || (L.onFoot === true && aPe(u))));
+}
 function podeNomearLider(pick, n) {
   const L = STATUS && STATUS.rules && STATUS.rules.leaderNames;
   if (!L || L.on === false || n.isFormation) return false;
@@ -1120,10 +1136,10 @@ function podeNomearLider(pick, n) {
     const s = CAMPAIGN;
     if (!s || !s.coreFile || !['result', 'brief'].includes(s.stage) || n.coreId === null || n.coreId === undefined || n.sold) return false;
     const u = (s.units || []).find((x) => x.coreId === n.coreId);
-    return !!u && (L.roles || []).includes(u.role);
+    return liderElegivel(u);
   }
   if (!NEW || !NEW.picks.includes(pick) || !pick.keep.has(n.key)) return false;
-  return (L.roles || []).includes(n.role);
+  return liderElegivel(n);
 }
 function liderDe(pick, n) {
   if (pick.owned) { const s = CAMPAIGN || {}; return { dado: s.leaderNames?.[n.coreId]?.name || null, lido: s.leaders?.[n.coreId] || null, caiu: s.leaderFallen?.[n.coreId] || null }; }

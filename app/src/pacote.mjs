@@ -18,7 +18,8 @@ export const TABELAS_DO_APP = ['tipos_roster.json', 'tipos_confirmados.json', 'm
 // 1.0.6 (26/11, autor): marcador do fim do mapa, mapa recusado fora do sorteio, pecas fora do mapa com par de veiculo, Javelin trocado pelo missil
 // 1.0.7 (10/12, autor): segundo veiculo igual anexado ao mesmo pelotao nao trava o Apply; titulo proprio das formacoes
 // 1.0.8 (12/12, autor): reabastecimento nao estraga a lista do morteiro de duas pecas (OOM relatado por jogador); nome do team leader; rename na formacao ainda nao comprada
-export const APP_VERSION = '1.0.8';
+// 1.0.9 (13/12, autor): nome do team leader em toda unidade a pe (HQ, MG, ATGM, SPG-9, FO, morteiros...), alem dos tanques
+export const APP_VERSION = '1.0.9';
 
 // O Node minimo: o codigo usa import.meta.dirname (20.11); o Node 18 trava na partida.
 export const NODE_MINIMO = [20, 11];

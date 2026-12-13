@@ -1002,8 +1002,11 @@
  },
  "leaderNames": {
   "note": "10/12/2026 (autor): o jogador da o sobrenome do team leader das unidades destes papeis (FORMATO 134.4). Unidade ainda sem homens no roster: o nome vai no no da unidade no arquivo final da batalha e o jogo o usa para o lider que cria; com homens, no roster do save entregue. Lider morto (estado 3) ao ler o resultado: o nome sai e a tela avisa; a reposicao comprada volta com o sobrenome do caido ate o jogador dar outro.",
+  "onFootNote": "13/12/2026 (autor: \"abilitasse para toda unidade de infantaria, seja squad, team, hq, etc. Inclua times suporte como atgm, recoiless rifle, machine gun, etc.\"): alem dos papeis de roles, toda unidade A PE: no mapa, papel fora de notOnFoot, nome fora de replacement.vehicleNames e fora da aba 5 (veiculos) da tabela de tipos. Papel de notOnFoot com Squad/Team/Section no nome (replacement.machineExcludes, a mesma ponte de isMachine) e gente: o Antitank Gun Team (MT-12) entra; os obuseiros (2S19, 2S3, M777, aba 0 como os morteiros) ficam fora. Entram HQ, MG, ATGM, SPG-9, FO, Stinger, sniper, engenharia e as pecas de morteiro (os homens que levam o tubo); ficam fora os veiculos (mortar carrier, HMMWV de ATGM, BMP, caminhao).",
   "on": true,
-  "roles": ["infantry", "tank"]
+  "roles": ["tank"],
+  "onFoot": true,
+  "notOnFoot": ["apc", "ifv", "afv", "aa", "truck", "air", "drone", "trp", "artillery"]
  },
  "formations": {
   "typesNote": "The library is shown in a table with a Type column (autor, 27/09). The first rule whose pattern matches the formation name wins; Special Forces comes from the list below, before these. A name that matches nothing is 'Other' — the tests require there be none.",
