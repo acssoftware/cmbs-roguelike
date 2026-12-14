@@ -7938,6 +7938,34 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
   ok(!m.length, `(268) a lista verdadeira com primeiro par n-1 fica; a falsa da E77 (contador 5) sai${m.length ? ' — ' + m.join('; ') : ''}`);
 }
 
+// 269 (14/12, relato de jogador): o par [138,0] do US Platoon (Self-Propelled Howitzer) e o 3 x 155mm Paladin — a captura
+// do jogo (capturas_lidas/140) diz isso; o catalogo dizia "3 x 105mm Howitzer (M119A3)", o nome do [136,0]. Com o nome
+// errado a peca levava o preco e a municao de fabrica do 105mm (196/204 em vez de 37/522/124).
+{
+  const C269 = await import('./src/campaign.mjs');
+  const m = [];
+  const PAL = '3 x 155mm Howitzer (M109A7 Paladin)', M119 = '3 x 105mm Howitzer (M119A3)';
+  const cat = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'research', 'tipos_confirmados.json'), 'utf8'));
+  if (cat.tabelas['0x00']['0x8a'] !== PAL || cat.tabelas['0x00']['0x88'] !== M119) m.push(`catalogo 0x88=${cat.tabelas['0x00']['0x88']} 0x8a=${cat.tabelas['0x00']['0x8a']}`);
+  const R269 = rules();
+  const folhas = (t) => { const o = []; const w = (n) => (n.isFormation ? n.children.forEach(w) : o.push(n)); t.roots.forEach(w); return o; };
+  let sp = [];
+  try { sp = folhas(formationTree('US - Platoon (Self-Propelled Howitzer).btt')); } catch (e) { m.push('sem a formacao: ' + e.message); }
+  const peca = sp.find((n) => n.type?.[0] === 138 && n.type?.[1] === 0);
+  if (!peca || peca.name !== PAL) m.push(`a peca do pelotao SP: ${peca?.name}`);
+  else {
+    const preco = priceUnit(peca, 'US', R269), m777 = priceUnit({ ...peca, name: '3 x 155mm Howitzer (M777A2)' }, 'US', R269);
+    if (preco !== m777) m.push(`preco ${preco}, o 3 x M777A2 no mesmo nivel ${m777} (o autor: 1000, igual)`);
+  }
+  const fab = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'research', 'fabrica.json'), 'utf8'));
+  const linha = fab.maquinas[`US|${PAL}`];
+  if (!linha || Object.keys(linha.paiol).sort().join(',') !== '124,37,522') m.push(`fabrica do Paladin: ${JSON.stringify(linha?.paiol)}`);
+  if (Object.keys(fab.maquinas[`US|${M119}`]?.paiol || {}).sort().join(',') !== '196,204') m.push('a fabrica do M119A3 mudou');
+  if (C269.paladinName({ name: `${M119} #2`, type: [138, 0] }) !== `${PAL} #2`) m.push('migracao do nome gravado');
+  if (C269.paladinName({ name: M119, type: [136, 0] }) !== null) m.push('a migracao pegou o M119A3 verdadeiro');
+  ok(!m.length, `(269) o pelotao SP americano e o 3 x 155mm Paladin: nome, preco do M777, fabrica 37/522/124 e migracao${m.length ? ' — ' + m.join('; ') : ''}`);
+}
+
 // 93-100 (o mapa a partir do CSV do CMAutoEditor e a ferramenta de mapas offline) foram com a ferramenta para
 // CMAUTOEDITOR/map_maker (04/10/2026): rodam la, com `node test.mjs`.
 

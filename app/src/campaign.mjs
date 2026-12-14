@@ -1072,6 +1072,12 @@ export function loadState(slug) {
 
 // Campaigns created before a field existed get it filled in on the next read, from the files the
 // campaign folder already has. Cheaper and safer than asking the player to start over.
+// the unit saved under the catalogue's old misreading of [138,0], with its " #n" kept; null when it is anything else
+export function paladinName(u) {
+  if (!u || !Array.isArray(u.type) || Number(u.type[0]) !== 138 || Number(u.type[1]) !== 0) return null;
+  const m = String(u.name || '').match(/^3 x 105mm Howitzer \(M119A3\)(\s+#\d+)?$/);
+  return m ? `3 x 155mm Howitzer (M109A7 Paladin)${m[1] || ''}` : null;
+}
 function migrate(state) {
   let changed = false;
   // A PASTA DE DADOS MOVIDA (14/11): o coreFile e o unico caminho do estado que aponta para dentro da pasta da campanha.
@@ -1098,6 +1104,16 @@ function migrate(state) {
       changed = true;
     }
     for (const p of state.picks || []) for (const d of p.dropped || []) if (String(d.name || '').includes('|')) { d.name = readingOf(d.name, d.offMap, R); changed = true; }
+    // O PALADIN DO PELOTAO SP (14/12, relato de jogador): o par [138,0] e o "3 x 155mm Howitzer (M109A7 Paladin)"; o
+    // catalogo o chamava de "3 x 105mm Howitzer (M119A3)", e com esse nome a peca levava o preco e a municao de fabrica
+    // do 105mm. O nome certo acha a linha de fabrica dele; o preco de quem ja pagou fica.
+    for (const u of [...(state.units || []), ...(state.picks || []).flatMap((p) => p.dropped || [])]) {
+      const novo = paladinName(u);
+      if (!novo) continue;
+      u.name = novo;
+      if ((state.units || []).includes(u) && !u.paid) u.price = priceUnit(u, u.nation || state.nation, R);
+      changed = true;
+    }
   }
   // A campanha perdida e sempre a pior letra (06/11, autor): a que fechou antes com a letra do placar e corrigida aqui,
   // e o cabecalho, o cartao Outcome, a lista e o Hall of Fame leem a mesma. Os pontos nao mudam.

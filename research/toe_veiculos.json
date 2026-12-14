@@ -93,10 +93,12 @@
    "122": 16
   },
   "3 x 105mm Howitzer (M119A3)": {
+   "196": 105,
+   "204": 30
+  },
+  "3 x 155mm Howitzer (M109A7 Paladin)": {
    "37": 117,
    "124": 12,
-   "196": 105,
-   "204": 30,
    "522": 12
   },
   "Main Battle Tank (M1A2 SEP Abrams (APS))": {
@@ -421,13 +423,15 @@
   ],
   "3 x 105mm Howitzer (M119A3)": [
    [
+    196,
+    204
+   ]
+  ],
+  "3 x 155mm Howitzer (M109A7 Paladin)": [
+   [
     37,
     522,
     124
-   ],
-   [
-    196,
-    204
    ]
   ],
   "Main Battle Tank (M1A2 SEP Abrams (APS))": [

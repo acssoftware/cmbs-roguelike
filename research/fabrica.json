@@ -66561,7 +66561,25 @@
     204
    ],
    "cargaOrdem": [],
-   "vistos": 4
+   "vistos": 2
+  },
+  "US|3 x 155mm Howitzer (M109A7 Paladin)": {
+   "exercito": "US",
+   "nome": "3 x 155mm Howitzer (M109A7 Paladin)",
+   "paiol": {
+    "37": 117,
+    "124": 12,
+    "522": 12
+   },
+   "carga": {},
+   "paiolOrdem": [
+    37,
+    522,
+    124
+   ],
+   "cargaOrdem": [],
+   "vistos": 2,
+   "nota": "14/12/2026: o par [138,0] e o 3 x Paladin (captura do jogo 140); antes o catalogo o chamava de 3 x 105mm M119A3 e esta linha somava as duas pecas"
   },
   "US|Cavalry Fighting Vehicle (M3A3 Bradley (APS))": {
    "exercito": "US",
