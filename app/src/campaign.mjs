@@ -3806,6 +3806,12 @@ export function inspectSave(state, facts, file) {
     return { kind: 'already-read', why: 'this save has already been read into the campaign' };
   }
   if (!facts) return { kind: 'not-a-save', why: 'this file is not a Combat Mission save' };
+  if (facts.unreadable) {
+    return {
+      kind: 'unreadable',
+      why: 'the app could not read this save, although it carries a battle of this campaign. The save itself is probably fine: keep it, do not replay the battle, and report it with the file and Export diagnostics.',
+    };
+  }
   if (facts.sha1self && conteudoJaLido(state, file, facts.sha1self)) {
     return { kind: 'already-read', why: 'this save has already been read into the campaign — it is a copy of one under another name' };
   }
@@ -3869,7 +3875,7 @@ export function scanForSave(slug) {
   });
   trace.event('save.scan', {
     since: new Date(since).toISOString(), ignored: state.seenSaves.length,
-    found: julgados.map((f) => ({ name: f.name, bytes: f.bytes, live: f.liveBytes, kind: f.kind, embedded: f.embedded })),
+    found: julgados.map((f) => ({ name: f.name, bytes: f.bytes, live: f.liveBytes, kind: f.kind, embedded: f.embedded, ...(f.unreadable ? { error: f.unreadable } : {}) })),
   });
   return julgados;
 }

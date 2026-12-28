@@ -4131,6 +4131,7 @@ const SAVE_REASONS = {
   'other-battle': 'from another battle of this campaign',
   'already-read': 'already read into this campaign',
   'not-a-save': 'not readable as a save',
+  unreadable: 'the app could not read it (a fault of the app, not of your save)',
   discarded: 'from a battle that was undone',
 };
 

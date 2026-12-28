@@ -39,8 +39,7 @@ export const sha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex')
 
 // Cheap pre-filter, then the real check. Campaign saves are 16-30 MB and reading every one of them
 // on every poll would be wasteful, so only files touched after the battle was generated are opened.
-export function findCampaignSaves({ battleNames, since = 0, ignore = [] }) {
-  const dir = paths().savedGames;
+export function findCampaignSaves({ battleNames, since = 0, ignore = [], dir = paths().savedGames }) {
   if (!fs.existsSync(dir)) return [];
   const skip = new Set(ignore);
   const wanted = new Set(battleNames);
@@ -72,7 +71,13 @@ export function findCampaignSaves({ battleNames, since = 0, ignore = [] }) {
         // autor — entao o hash dela diz de QUAL batalha este save e.
         battles: a.batalhas.map((b) => ({ name: b.nome, bytes: b.tam, sha1: sha1(a.b.subarray(b.ini, b.fim)) })),
       });
-    } catch { /* not a campaign save, or not a save at all */ }
+    } catch (e) {
+      // A SAVE OF THIS CAMPAIGN THE APP CANNOT READ IS SAID SO (28/12, a player's report): it used to vanish from the list,
+      // and he replayed a battle whose save was fine. A file that does not carry a battle of the campaign stays out.
+      let embedded = [];
+      try { const b = fs.readFileSync(c.file); embedded = [...wanted].filter((n) => n && b.includes(Buffer.from(n, 'latin1'))); } catch { /* unreadable file */ }
+      if (embedded.length) out.push({ ...c, campaignName: '', embedded, sha1self: null, liveBytes: 0, battles: [], unreadable: String(e.message).slice(0, 200) });
+    }
   }
   return out;
 }

@@ -20,7 +20,8 @@ export const TABELAS_DO_APP = ['tipos_roster.json', 'tipos_confirmados.json', 'm
 // 1.0.8 (12/12, autor): reabastecimento nao estraga a lista do morteiro de duas pecas (OOM relatado por jogador); nome do team leader; rename na formacao ainda nao comprada
 // 1.0.9 (13/12, autor): nome do team leader em toda unidade a pe (HQ, MG, ATGM, SPG-9, FO, morteiros...), alem dos tanques
 // 1.0.10 (14/12, autor): o pelotao SP americano e o 3 x 155mm Paladin (nome, preco e municao de fabrica; era lido como M119A3)
-export const APP_VERSION = '1.0.10';
+// 1.0.11 (28/12, autor): o save do fim da batalha no mapa Town-Water 275 (lista de textos no cabecalho) volta a ser achado
+export const APP_VERSION = '1.0.11';
 
 // O Node minimo: o codigo usa import.meta.dirname (20.11); o Node 18 trava na partida.
 export const NODE_MINIMO = [20, 11];

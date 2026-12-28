@@ -7966,6 +7966,45 @@ if (!fs.existsSync(path.join(import.meta.dirname, '..', '.git')) || !fs.existsSy
   ok(!m.length, `(269) o pelotao SP americano e o 3 x 155mm Paladin: nome, preco do M777, fabrica 37/522/124 e migracao${m.length ? ' — ' + m.join('; ') : ''}`);
 }
 
+// 270/271 (28/12, relato de jogador): a lista de textos do mapa no cabecalho do save (Town-Water 275: "shop", "shop2") nao
+// desloca a leitura; e um save da campanha que o app nao le aparece como `unreadable`, em vez de sumir da lista.
+{
+  const { anatomiaDoSave, fimDoCabecalhoDoSave } = await import('../tools/re/cam.mjs');
+  const { abrir } = await import('../tools/re/ext.mjs');
+  const { findCampaignSaves } = await import('./src/transition.mjs');
+  const m = [], m2 = [];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cmbs270-'));
+  try {
+    const orig = path.join(import.meta.dirname, '..', 'research', 'exemplos', 'e60_bit20.bts');
+    const o = anatomiaDoSave(orig); const p = abrir(orig).bmpFim;
+    const conta = p + 2 + o.b.readUInt16LE(p) + 1;   // depois do nome e do u8: o u32 n
+    const t = (s) => { const l = Buffer.alloc(2); l.writeUInt16LE(s.length); return Buffer.concat([l, Buffer.from(s, 'latin1')]); };
+    const dois = Buffer.alloc(4); dois.writeUInt32LE(2);
+    const com = path.join(tmp, 'com lista.bts');
+    fs.writeFileSync(com, Buffer.concat([o.b.subarray(0, conta), dois, t('shop'), t('shop2'), o.b.subarray(conta + 4)]));
+    const c = anatomiaDoSave(com);
+    if (fimDoCabecalhoDoSave(c.b, p).textos.join() !== 'shop,shop2') m.push('a lista nao foi lida');
+    if (c.restoIni !== o.restoIni + 13 || c.blocos.map((x) => x.t).join() !== o.blocos.map((x) => x.t).join()) m.push('os blocos deslocaram');
+    const h = (a) => a.batalhas.map((x) => x.nome + sha1(a.b.subarray(x.ini, x.fim))).join();
+    if (!o.batalhas.length || h(c) !== h(o)) m.push('batalhas embutidas');
+    const semLugar = (f) => JSON.stringify({ ...readRoster(f), arquivo: null, pos: null });   // o nome e a posicao mudam, o resto nao
+    if (semLugar(com) !== semLugar(orig)) m.push('o roster mudou');
+    // 271: o mesmo save com o tamanho do primeiro bloco estragado, e um arquivo que nao e da campanha
+    const mau = Buffer.from(o.b); mau.writeUInt32LE(0x7fffffff, o.blocos[0].o);
+    fs.writeFileSync(path.join(tmp, 'estragado.bts'), mau);
+    fs.writeFileSync(path.join(tmp, 'outro.bts'), 'nada aqui');
+    const nomes = o.batalhas.map((x) => x.nome);
+    const lista = findCampaignSaves({ battleNames: nomes, dir: tmp });
+    const ruim = lista.find((x) => x.name === 'estragado.bts');
+    if (lista.length !== 2 || !ruim?.unreadable) m2.push(`lista: ${lista.map((x) => x.name + (x.unreadable ? ' (unreadable)' : '')).join(', ')}`);
+    else if (inspectSave({ seenSaves: [], current: { n: 1 } }, ruim, ruim.file).kind !== 'unreadable') m2.push('inspectSave nao diz unreadable');
+    if (!/unreadable:/.test(fs.readFileSync(path.join(import.meta.dirname, 'web', 'app.js'), 'utf8'))) m2.push('a pagina sem o rotulo');
+  } catch (e) { m.push('excecao: ' + String(e.message).slice(0, 200)); }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  ok(!m.length, `(270) save com a lista de textos do mapa no cabecalho le igual ao sem lista${m.length ? ' — ' + m.join('; ') : ''}`);
+  ok(!m2.length, `(271) o save da campanha que nao se le aparece como unreadable${m2.length ? ' — ' + m2.join('; ') : ''}`);
+}
+
 // 93-100 (o mapa a partir do CSV do CMAutoEditor e a ferramenta de mapas offline) foram com a ferramenta para
 // CMAUTOEDITOR/map_maker (04/10/2026): rodam la, com `node test.mjs`.
 

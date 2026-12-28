@@ -49,14 +49,14 @@
 // Como o rotulo e decidido no fim, trate isso como pista, nao como regra.
 import { readdirSync } from 'node:fs';
 import { abrir } from './ext.mjs';
+import { fimDoCabecalhoDoSave } from './cam.mjs';
 import { descomprimir } from './lz.mjs';
 import { decodificar, cabecalhoDoBloco, expandir } from './escape.mjs';
 
 export function lerSave(caminho) {
   const r = abrir(caminho); if (!r) throw new Error('nao e um arquivo do CMBS');
-  const b = r.b; const len = b.readUInt16LE(r.bmpFim); const nome = b.toString('latin1', r.bmpFim + 2, r.bmpFim + 2 + len);
-  const campos = b.subarray(r.bmpFim + 2 + len, r.bmpFim + 2 + len + 24);
-  let o = r.bmpFim + 2 + len + 24; const blocos = [];
+  const b = r.b; const { nome, campos, fim } = fimDoCabecalhoDoSave(b, r.bmpFim);
+  let o = fim; const blocos = [];
   while (o + 4 < b.length) { const t = b.readUInt32LE(o); if (t <= 0 || o + 4 + t > b.length) break; blocos.push(Buffer.from(descomprimir(b.subarray(o + 4, o + 4 + t), 0).saida)); o += 4 + t; }
   const bl = blocos[1]; const h = cabecalhoDoBloco(bl);
   const d = decodificar(bl, h.esc, h.inicio, bl.length, h.atalhos);

@@ -92,14 +92,32 @@ if (EH_MAIN) {
 // cabecalho de 41+len bytes seguido do .btt inteiro (o de DEPLOYMENT traz todas; o da transicao
 // so as que faltam). Trocar uma batalha embutida = substituir o .btt e reescrever o `u32 tam`.
 const MAGIC_BTT = MAGIC;
+// ENTRE A IMAGEM E OS BLOCOS (28/12/2026, relato de jogador): `u16 len | nome do save | u8 | u32 n | n x (u16 len, texto) |
+// 19 B`. A lista sao textos que vem do cabecalho do mapa, quase sempre vazia, e por isso lia-se "24 B" fixos (1 + 4 + 19).
+// O Town-Water (1504 X 1008) 275 traz dois ("shop", "shop2"): o save da transicao dele estourava a leitura e sumia da lista.
+export function fimDoCabecalhoDoSave(b, bmpFim) {
+  const texto = (o, max, que) => {
+    const len = b.readUInt16LE(o);
+    if (len > max || o + 2 + len > b.length) throw new Error(`cabecalho do save: ${que} de ${len} bytes em ${o}`);
+    return { s: b.toString('latin1', o + 2, o + 2 + len), fim: o + 2 + len };
+  };
+  const nome = texto(bmpFim, 1000, 'nome');
+  let o = nome.fim + 1;
+  const n = b.readUInt32LE(o); o += 4;
+  if (n > 1000) throw new Error(`cabecalho do save: lista de ${n} textos em ${o - 4}`);
+  const textos = [];
+  for (let k = 0; k < n; k++) { const t = texto(o, 1000, `texto ${k + 1}`); textos.push(t.s); o = t.fim; }
+  return { nome: nome.s, textos, campos: b.subarray(o, o + 19), fim: o + 19 };
+}
+
 export function anatomiaDoSave(caminho) {
   const b = fs.readFileSync(caminho);
   if (!b.subarray(0, 8).equals(MAGIC_BTT)) throw new Error('nao e um arquivo do CMBS');
-  // container do save (secao 95): ...BMP | u16 len | nome | 24 B | blocos LZ x2 | resto. O fim do BMP
+  // container do save (secao 95): ...BMP | nome, lista de textos e campos (fimDoCabecalhoDoSave) | blocos LZ x2 | resto. O fim do BMP
   // vem de ext.abrir, que ja corrige o bfSize subdeclarado (secao 1).
   const p = abrir(caminho).bmpFim;
-  const nome = b.toString('latin1', p + 2, p + 2 + b.readUInt16LE(p));
-  let o = p + 2 + nome.length + 24; const blocos = [];
+  const cab = fimDoCabecalhoDoSave(b, p); const nome = cab.nome;
+  let o = cab.fim; const blocos = [];
   for (let k = 0; k < 2; k++) { const t = b.readUInt32LE(o); blocos.push({ o, t }); o += 4 + t; }
   const restoIni = o;
   // batalhas embutidas: cada magic dentro do resto, com o cabecalho de batalha antes
